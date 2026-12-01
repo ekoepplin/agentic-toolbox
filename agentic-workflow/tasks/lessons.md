@@ -178,6 +178,8 @@ first ("PR: nothing to add, merge it"). Extras go after it as one short line eac
 optional, with no reasoning until the owner asks.
 
 ### In pi sessions started in this repo, the ralph guardrail outranks "merge it yourself"
+*Superseded 2026-12-01: the owner removed the guardrail (#71) and closed its follow-ups (#52, #63, #64, PR #66). Agents merge their own PRs again. Kept as history.*
+
 `.pi/extensions/ralph-guardrail.ts` blocks merging a PR (the gh CLI merge subcommand and the
 pulls merge API) and pushing to master in **every** pi session whose project is this repo, also
 when the work happens in another repo. It blocked merging hp-zgx-workflow#2 and a push to its
@@ -187,6 +189,9 @@ says agents merge their own PRs. **Rule:** don't retry or route around the guard
 bare push while on master). Put everything on the PR branch, give the owner the PR link plus the
 exact merge command, and name the conflict once so the owner can decide. Write text that quotes
 blocked commands with the file tool, not through bash.
+
+### A session-loaded extension blocking a merge is not an owner decision
+A project pi extension stays loaded for the whole session even after its file is deleted. When it blocked merging PR #70, I handed the merge back to the owner, who wanted agents to merge (global AGENTS.md). **Rule:** say at once which loaded extension blocks and why, then ask the owner whether to lift it. Don't make the owner merge by default.
 
 ### Reproduce every causal claim before it goes into content
 A blog sentence said "`ECONNREFUSED`: your model is fine, the tunnel is gone". A throwaway
