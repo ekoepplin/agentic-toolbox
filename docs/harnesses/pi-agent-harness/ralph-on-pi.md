@@ -42,23 +42,12 @@ own `models.json`:
   [configuration.md](./configuration.md)).
   Same provider name, different baseUrl, so `pi-once.sh`'s default
   (`vllm-hpzgx`) works in both environments — no env override needed.
-- **Ollama** (optional) — add an `ollama-local` provider to whichever
-  `models.json` you run from:
-
-```json
-{
-  "providers": {
-    "ollama-local": {
-      "baseUrl": "http://localhost:11434/v1",
-      "api": "openai-completions",
-      "apiKey": "ollama",
-      "models": [{ "id": "qwen3.5:4b", "name": "Ollama qwen3.5 4B", "contextWindow": 32768, "maxTokens": 8192, "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 } }]
-    }
-  }
-}
-```
-
-(use `host.docker.internal:11434/v1` instead from a workbench).
+- **llama.cpp (Flint)** — `llamacpp-hpzgx` with model `flint`, on the same
+  tunnel port as vLLM (one HP-ZGX backend runs at a time). The Mac's
+  `models.json` (dotfiles) carries it; the dock step seeds it in every
+  workbench with the `host.docker.internal` baseUrl. Select it with
+  `--backend llamacpp`. (Ollama on HP-ZGX is retired; the former `ollama`
+  backend is gone.)
 
 Verify: `pi --list-models` must list the model before ralph will resolve it.
 
@@ -96,9 +85,8 @@ deny-force-push rule has no direct equivalent. Two levers:
 - **Tool restriction** — `--tools read,edit,write,bash,grep,find,ls` (or
   `--exclude-tools`) narrows what the agent can do at all.
 - **Command blocking** — a `tool_call` extension can block specific commands.
-  The repo ships one: `.pi/extensions/ralph-guardrail.ts` blocks any
-  `git push` carrying `--force`/`-f` (auto-discovered once the project is
-  trusted; or load explicitly with `-e .pi/extensions/ralph-guardrail.ts`).
+  The repo ships none (the former `ralph-guardrail.ts` was removed: as a
+  project extension it also blocked merges in interactive sessions).
 
 The return shape is `{ block: true, reason?: string, terminate?: boolean }`
 (`terminate` additionally ends the agent run).
@@ -112,7 +100,7 @@ difference: backends map to `provider/model` patterns instead of env vars:
 | `--backend` | pi model pattern | default model |
 |---|---|---|
 | `vllm` | `vllm-hpzgx/<model>` | `$VLLM_DEFAULT_MODEL`, else `qwen` |
-| `ollama` | `ollama-local/<model>` | `$OLLAMA_DEFAULT_MODEL`, else `qwen3.5:4b` |
+| `llamacpp` | `llamacpp-hpzgx/<model>` | `flint` |
 | `anthropic` | `anthropic/<model>` | none — `--model` required (`pi --list-models`) |
 
 The launch itself:
@@ -177,8 +165,7 @@ without a GitHub origin the scripts exit 2. A host must be onboarded first
    target's working tree and branch are never switched. Override the location
    with `RALPH_WORKTREES`.
 3. **qwen only commits.** The prompt forbids push, PR and merge; the
-   guardrail extension blocks force-push, `git push … master`, `gh pr merge`
-   and the merge API (defence in depth — the `master` ruleset is the control).
+   `master` ruleset is the control.
 4. **The harness verifies.** `pi-afk.sh` snapshots the stamped plan at start
    and stops (exit 2) if the live plan's hash differs after any iteration —
    also when someone re-stamped it. After every iteration `ralph_verify` runs
@@ -292,7 +279,7 @@ honors that flag exactly like Claude Code.
 
 - **No permission prompts, ever** — pi's built-in tools run with your user's
   permissions. `acceptEdits` has no counterpart because there is nothing to
-  accept. That is what makes the AFK loop simpler; use `--tools` and/or the
+  accept. That is what makes the AFK loop simpler; use `--tools` and/or a
   guardrail extension for the guardrails you had in `settings.ralph.json`.
 - **Session files** — every `pi -p` run saves a session under
   `~/.pi/agent/sessions/` by default (one file per ralph iteration).

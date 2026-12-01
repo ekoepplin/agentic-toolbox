@@ -158,6 +158,27 @@ def seed_models(d):
             },
         ],
     }
+    # llama.cpp serving Flint on the same tunnel port (one HP-ZGX backend
+    # runs at a time) — mirrors the Mac's llamacpp-hpzgx provider.
+    providers["llamacpp-hpzgx"] = {
+        "baseUrl": "http://host.docker.internal:8000/v1",
+        "api": "openai-completions",
+        "apiKey": "llamacpp",
+        "compat": {
+            "supportsDeveloperRole": False,
+            "supportsReasoningEffort": False,
+        },
+        "models": [
+            {
+                "id": "flint",
+                "name": "HP-ZGX Flint NVFP4 GGUF (local, llama.cpp)",
+                "reasoning": True,
+                "contextWindow": 262144,
+                "maxTokens": 32000,
+                "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+            },
+        ],
+    }
     d["providers"] = providers
 
 def seed_settings(d):

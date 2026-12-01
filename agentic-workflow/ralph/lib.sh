@@ -70,7 +70,7 @@ ralph_parse_once() {
 }
 
 ralph_bad_backend() {
-  echo "error: --backend must be one of: anthropic, vllm, ollama (got '$BACKEND')" >&2
+  echo "error: --backend must be one of: anthropic, vllm, llamacpp (got '$BACKEND')" >&2
   exit 1
 }
 
@@ -276,7 +276,7 @@ ralph_afk() {
 Usage: $0 <issue-number> [max-iters] [--backend NAME] [--model NAME]
 
   max-iters  default: 10
-  --backend  one of: anthropic | vllm | ollama (forwarded to $once)
+  --backend  one of: anthropic | vllm | llamacpp (forwarded to $once)
   --model    model name for the chosen backend (forwarded to $once)
 EOF
     exit 1

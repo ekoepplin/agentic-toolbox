@@ -4,7 +4,7 @@ pi keeps its configuration in `~/.pi/agent/`. Two files matter for this repo:
 
 | File | Holds | Seeded by dock? |
 |---|---|---|
-| `models.json` | Providers + models (endpoints, wire API, reasoning flags, cost) | Yes — `vllm-hpzgx`/`qwen` block |
+| `models.json` | Providers + models (endpoints, wire API, reasoning flags, cost) | Yes — `vllm-hpzgx` (`qwen`, `qwen3.8-flash-next-a5b`) and `llamacpp-hpzgx` (`flint`) blocks |
 | `settings.json` | `defaultProvider`, `defaultModel`, `skills[]`, extension `packages[]` | Yes — defaults + skill paths |
 
 Both are plain JSON and re-read on demand (`models.json` reloads every time you

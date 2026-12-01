@@ -31,8 +31,8 @@ fi
 # bad flag must stop the loop, not burn every iteration on a usage error.
 ralph_parse_once "$ISSUE" "$@"
 case "$BACKEND" in
-  anthropic | vllm | ollama) ;;
-  *) echo "error: --backend must be one of: anthropic, vllm, ollama (got '$BACKEND')" >&2; usage ;;
+  anthropic | vllm | llamacpp) ;;
+  *) echo "error: --backend must be one of: anthropic, vllm, llamacpp (got '$BACKEND')" >&2; usage ;;
 esac
 
 ralph_target

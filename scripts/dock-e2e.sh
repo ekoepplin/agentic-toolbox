@@ -106,6 +106,15 @@ echo "dock-e2e: vendored set at the pinned ref ($pin)"
 
 # ── 5. Dirty-base warning: dirtying the base mount makes the dock warn ──────
 touch "$MARKER"
+# File-sharing mounts (colima's sshfs) cache directory listings for a few
+# seconds: wait until git in the workbench sees the marker, or the dock step
+# can run against a stale listing and miss it.
+for _ in $(seq 1 30); do
+  ( cd "$SCRATCH" && docker compose exec -T workbench \
+    git -c safe.directory="$BASE_DIR" -C "$BASE_DIR" status --porcelain ) 2>/dev/null \
+    | grep -q "${MARKER##*/}" && break
+  sleep 1
+done
 out="$( ( cd "$SCRATCH" && docker compose exec -T workbench \
   bash "$BASE_DIR/.devcontainer/scripts/dock.sh" ) 2>&1 )"
 rm -f "$MARKER"

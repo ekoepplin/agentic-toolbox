@@ -14,7 +14,7 @@
   "remoteUser": "node",
 
   // Local models (host.docker.internal:8000, reached via the host's SSH
-  // tunnel) are used through pi: pi-zgx | pi-flashnext — see
+  // tunnel) are used through pi: pi-zgx | pi-flashnext | pi-flint — see
   // .devcontainer/claude-aliases.sh; diagnose with check-vllm.
   "remoteEnv": {
     "VLLM_DEFAULT_MODEL": "qwen",

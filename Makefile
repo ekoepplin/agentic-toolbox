@@ -19,17 +19,12 @@ BASE_IMAGE := agentic-toolbox-base:latest
 DOCKERFILE := .devcontainer/Dockerfile
 CONTEXT    := .devcontainer
 
-.PHONY: check guardrail-test image probe probe-voice probe-dock dock dock-e2e
+.PHONY: check image probe probe-voice probe-dock dock dock-e2e
 
 # The static gate: adapter-manifest drift guard (plugin.json <-> skills/).
 # No Docker needed; runs on a bare Mac.
 check:
 	scripts/check.sh
-
-# Table test for the pi guardrail's regex table
-# (.pi/extensions/ralph-guardrail.ts). Needs only Node (>= 22); no Docker.
-guardrail-test:
-	node --experimental-strip-types agentic-workflow/ralph/guardrail-test.ts
 
 # Build the base image from the base's own files only. The Dockerfile needs
 # BuildKit (COPY --chmod, cache mounts); forcing it makes a missing buildx
@@ -105,7 +100,7 @@ probe: image
 		$$duckdb_bin --version; \
 		echo "-- headroom venv --"; \
 		command -v headroom; \
-		/opt/venv/bin/python -c "import torch, sys; sys.exit(\"FATAL: torch is a CUDA build\") if torch.version.cuda else print(\"venv: torch is CPU-only\")"; \
+		/opt/venv/bin/python -c "import importlib.util as u, sys; t = u.find_spec(\"torch\") and __import__(\"torch\"); sys.exit(\"FATAL: torch is a CUDA build\") if t and t.version.cuda else print(\"venv: torch is CPU-only\" if t else \"venv: no torch (nothing CUDA)\")"; \
 		echo "-- voice capture tools (docs/voice.md) --"; \
 		for c in rec arecord pactl; do command -v $$c || { echo "FATAL: $$c missing"; exit 1; }; done; \
 		grep -qx "default-server = tcp:host.docker.internal:4713" /etc/pulse/client.conf.d/workbench.conf \
