@@ -10,8 +10,8 @@ issue's triage label (`docs/agents/triage-labels.md`).
    → verify: a real ticket gets plan + files + Verify + marker; criterion without red-on-base check rejected; oversized plan split; Mac-only gates routed to ready-for-human
 2. [ ] #35 `ready-for-agent` — escalate stuck tickets (needs-opus after 3 red) and refuse stale plans
    → verify: forced-red scratch issue ends labelled needs-opus; editing a planned file after stamping makes the loop refuse
-3. [ ] #52 `ready-for-agent` — guardrail for every pi session in every workbench
-   → verify: host workbench pi blocks push to default branch + gh pr merge; base loads it once; probe-dock asserts it
+3. [-] #52 `wontfix` — guardrail for every pi session in every workbench
+   → dropped 2026-12-01: guardrail removed (#71); #52, #63, #64 closed, PR #66 closed
 4. [ ] #53 `ready-for-agent` — generic pi prompt for host projects
    → verify: prompt-pi.md names no repo or base-only facts; base run keeps the same contract
 5. [ ] #54 `ready-for-agent` — `ralph-onboard.sh <host>`: ruleset, labels, bot access, BOT_* in compose
