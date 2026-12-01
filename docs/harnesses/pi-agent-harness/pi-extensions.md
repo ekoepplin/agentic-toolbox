@@ -15,10 +15,10 @@ per-extension caveats.
 
 | Package | Purpose | Runtime dep |
 |---|---|---|
-| `pi-mcp-adapter` | MCP server bridge | — |
+| `pi-mcp-adapter` | MCP server bridge; registers `/mcp`, so pi (≥ 1.5) skips its built-in `mcp` extension and warns at startup | — |
 | `pi-web-access` | web fetch / search | — |
 | `pi-subagents` | subagent orchestration | — |
-| `remote-pi` | remote session bridge | — |
+| `remote-pi` | remote session bridge; 0.7.0 ships pi as a dependency, not a peer, so pi warns at startup (harmless, upstream packaging) | — |
 | `pi-docparser` | scanned-PDF/image parsing (DOCX/XLSX/PPTX needs LibreOffice, not in the image) | Tesseract + `deu` traineddata (`TESSDATA_PREFIX`) |
 | `pi-voice-stt` | voice dictation into the pi TUI | `ffmpeg` |
 | `pi-context` | agentic context management | — |
