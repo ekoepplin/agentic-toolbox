@@ -2,7 +2,7 @@
 
 Matt Pocock workflow mapped to this repo's `agentic-workflow/ralph/` execution loop.
 
-> **Development aid.** `agentic-workflow/` is committed but is not part of the plugin — `plugin.json` never lists it. The scripts resolve their own paths (and read `.env.ralph` from the repo root), so `agentic-workflow/ralph/afk.sh <N>` works from anywhere in the tree. Shared plumbing — `.env.ralph` loading, flag parsing, issue fetch, the AFK loop — lives in `ralph/lib.sh`; each entry script only maps its backend and launches its harness.
+> **Development aid.** `agentic-workflow/` is committed but is not part of the plugin — `plugin.json` never lists it. The scripts resolve their own paths and read `.env.ralph` from this repo's root; the repo they work on is the git repo of the **current directory** (owner/name from its GitHub `origin`), so run them from the target repo's root. Shared plumbing — `.env.ralph` loading, flag parsing, issue fetch, the AFK loop — lives in `ralph/lib.sh`; each entry script only maps its backend and launches its harness.
 
 The pipeline follows upstream's **main flow** (`/ask-matt`, "idea → ship"): **grill → (prototype) → spec → tickets → implement → retro**, with `/improve-codebase-architecture` as recurring upkeep. The `ralph/` folder replaces upstream's interactive `/implement` with an unattended loop. It does **not** pick issues from the queue: you name one issue per invocation.
 
@@ -34,8 +34,10 @@ Slice the spec into tracer-bullet tickets. Each ticket becomes a **sub-issue** o
 
 Upstream works tickets with `/implement` (one per fresh context) or `/implement-spec` (whole spec, parallel subagents, one integration branch). Here the `ralph/` loop does that job unattended, **one named issue per invocation**. Two variants:
 
-- **Claude Code** — `once.sh` / `afk.sh` (below): the agent runs its own gates and closes the issue with a `Closes #<N>` commit.
-- **pi** — `refine.sh` → `pi-once.sh` / `pi-afk.sh`: a stricter contract. Opus first writes and stamps an execution plan (files + `## Verify` commands) into the issue; qwen then implements in its own worktree on `ralph/issue-<N>`; the harness runs Verify and a scope gate itself, pushes and opens a PR on green, never merges, and labels `needs-opus` after 3 red iterations. See `docs/harnesses/pi-agent-harness/ralph-on-pi.md`.
+- **A — Claude Code** — `once.sh` / `afk.sh`: the agent runs its own gates and commits with `Closes #<N>`. Only for this repo (see the limits below).
+- **B — pi** — `refine.sh` → `pi-afk.sh`: a stricter contract for any onboarded repo. Opus first writes and stamps an execution plan (files + `## Verify` commands) into the issue; qwen then implements; the harness verifies, opens a PR on green and never merges.
+
+### Variant A — Claude Code
 
 **One iteration** (interactive, one claude session against one issue):
 
@@ -99,6 +101,43 @@ Each iteration follows `agentic-workflow/ralph/prompt.md`:
 6. Either closes the issue or comments progress
 
 The kanban card is moved manually — this repo has no `move-issue.sh`.
+
+**Limits of variant A** (as of `prompt.md` today):
+
+- `prompt.md` hard-codes `--repo ekoepplin/agentic-toolbox` and this repo's plugin gates, so variant A is only correct when run in this repo.
+- It commits on the current branch but never pushes or opens a PR. `Closes #<N>` only fires once the commit reaches `master`, and the `master` ruleset (PR + 1 approval) refuses a direct push. So `afk.sh` does not see the issue close on its own; push the commit through a PR yourself. Watch the pre-check: a later iteration may find the criteria met by the unpushed local commit and close the issue early.
+
+### Variant B — pi (refine → execute → PR)
+
+Run inside a workbench docked with `BOT_*` set: the pi scripts exit 2 unless `as-bot` resolves to a bot account with write access to the target repo. Run from the target repo's root; a host repo must be onboarded first (bot access, ruleset, labels) — by hand today; `ralph-onboard.sh`, which `lib.sh`'s error message names, does not exist yet (#54).
+
+```bash
+# 1. Plan: Opus writes "## Execution plan" (files block) + "## Verify" into the issue,
+#    script gates check it, plan-stamp.sh stamps it
+agentic-workflow/ralph/refine.sh <issue-number> [--model NAME]      # default model: opus
+
+#    or stamp a hand-written plan
+agentic-workflow/ralph/plan-stamp.sh <issue-number>
+
+# 2. Execute: qwen implements, the harness verifies, PR on green
+agentic-workflow/ralph/pi-afk.sh <issue-number> [max-iters] [--backend NAME] [--model NAME]   # default 3 iters
+
+#    single iteration in the current directory, no verify/PR (debugging)
+agentic-workflow/ralph/pi-once.sh <issue-number> [--backend NAME] [--model NAME]
+```
+
+`refine.sh` exits `0` when the plan is stamped (or the ticket was split into child tickets because the plan exceeds 6 files / 60 lines) and `1` when the ticket went to the owner (`ready-for-human`: gates still red after 2 re-refines, a Verify gate that only runs on the Mac, or Opus routed it there).
+
+`pi-afk.sh` refuses (exit 2) an unstamped, edited or stale plan, then loops: qwen commits in its own worktree `~/.cache/ralph/<owner>-<repo>/issue-<N>` on branch `ralph/issue-<N>` (override the location with `RALPH_WORKTREES`); after each iteration the harness runs the Verify commands in a clean checkout of the branch plus a scope gate (only planned files changed). Red output feeds the next iteration.
+
+| Exit | Meaning |
+|---|---|
+| `0` | green — branch pushed, PR open, awaiting review |
+| `1` | still red after max iterations — issue labelled `needs-opus`, last Verify output commented; next: `once.sh <N> --backend anthropic --model opus` |
+| `2` | refused (no/edited/stale plan, no bot identity, bad flags) |
+| `3` | green without any commit — the plan's Verify does not fail on the base; re-refine |
+
+Backends map to pi providers: `vllm` → `vllm-hpzgx/<model>` (default `qwen`), `ollama` → `ollama-local/<model>`, `anthropic` → `anthropic/<model>` (`--model` required). Plan format, gates and launch flags in detail: `docs/harnesses/pi-agent-harness/ralph-on-pi.md`.
 
 ## 6. Retro — `/retro`
 
