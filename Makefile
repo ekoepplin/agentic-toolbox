@@ -100,7 +100,7 @@ probe: image
 		$$duckdb_bin --version; \
 		echo "-- headroom venv --"; \
 		command -v headroom; \
-		/opt/venv/bin/python -c "import torch, sys; sys.exit(\"FATAL: torch is a CUDA build\") if torch.version.cuda else print(\"venv: torch is CPU-only\")"; \
+		/opt/venv/bin/python -c "import importlib.util as u, sys; t = u.find_spec(\"torch\") and __import__(\"torch\"); sys.exit(\"FATAL: torch is a CUDA build\") if t and t.version.cuda else print(\"venv: torch is CPU-only\" if t else \"venv: no torch (nothing CUDA)\")"; \
 		echo "-- voice capture tools (docs/voice.md) --"; \
 		for c in rec arecord pactl; do command -v $$c || { echo "FATAL: $$c missing"; exit 1; }; done; \
 		grep -qx "default-server = tcp:host.docker.internal:4713" /etc/pulse/client.conf.d/workbench.conf \

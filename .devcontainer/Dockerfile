@@ -18,7 +18,7 @@ LABEL org.opencontainers.image.title="agentic-toolbox-base" \
 
 # Pinned tool versions — bump here, then `make probe`.
 ARG CLAUDE_CODE_VERSION=2.1.296
-ARG PI_VERSION=1.2.0
+ARG PI_VERSION=1.7.0
 ARG COPILOT_VERSION=1.0.98
 ARG CLAUDE_POWERLINE_VERSION=1.32.4
 ARG DUCKDB_VERSION=1.2.1
