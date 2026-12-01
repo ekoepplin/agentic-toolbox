@@ -7,13 +7,13 @@ usage() {
   cat >&2 <<EOF2
 Usage: $0 <issue-number> [--backend NAME] [--model NAME]
 
-  --backend  one of: anthropic | vllm | ollama
+  --backend  one of: anthropic | vllm | llamacpp
              default: \$RALPH_BACKEND, else 'vllm'
   --model    model name for the chosen backend
              default: \$RALPH_MODEL, else backend default
                anthropic -> sonnet
                vllm      -> \$VLLM_DEFAULT_MODEL
-               ollama    -> \$OLLAMA_DEFAULT_MODEL
+               llamacpp  -> flint
 EOF2
   exit 1
 }
@@ -31,10 +31,12 @@ case "$BACKEND" in
     export ANTHROPIC_BASE_URL=http://host.docker.internal:8000
     : "${MODEL:=${VLLM_DEFAULT_MODEL:-qwen}}"
     ;;
-  ollama)
-    export ANTHROPIC_AUTH_TOKEN=ollama
-    export ANTHROPIC_BASE_URL=http://host.docker.internal:11434
-    : "${MODEL:=${OLLAMA_DEFAULT_MODEL:-qwen3.5:4b}}"
+  llamacpp)
+    # llama.cpp serves Flint on the same HP-ZGX tunnel port as vLLM (one
+    # backend runs at a time).
+    export ANTHROPIC_AUTH_TOKEN=llamacpp
+    export ANTHROPIC_BASE_URL=http://host.docker.internal:8000
+    : "${MODEL:=flint}"
     ;;
   *) ralph_bad_backend ;;
 esac

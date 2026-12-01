@@ -26,7 +26,7 @@ alias gpf='git push --force'
 # Local models on HP-ZGX, reached through the Mac's SSH tunnel:
 # host.docker.internal:8000 → Mac host → SSH tunnel → HP-ZGX :8000
 # Start a backend on the Mac first: start-local-setup [--nvfp4|--flashnext]
-# (see ~/repos/hp-zgx-workflow). Used via pi only (pi-zgx, pi-flashnext below).
+# (see ~/repos/hp-zgx-workflow). Used via pi only (pi-zgx, pi-flashnext, pi-flint below).
 
 # check-vllm: diagnose connectivity to the HP-ZGX backend via SSH tunnel
 check-vllm() {
@@ -68,7 +68,7 @@ check-vllm() {
     | sed 's/"id":"//;s/"//'
 
   echo ""
-  echo "=== All checks passed — run: pi-zgx | pi-flashnext ==="
+  echo "=== All checks passed — run: pi-zgx | pi-flashnext | pi-flint ==="
 }
 
 # Optional bot identity for the agent CLIs: with BOT_GIT_USER (or the older
@@ -80,6 +80,7 @@ function pi { as-bot pi "$@"; }
 function claude { as-bot claude "$@"; }
 
 # pi against the HP-ZGX backend (goes through the pi() bot wrapper)
-# pi-zgx: qwen38 or nvfp4 backend; pi-flashnext: Flash-Next backend
+# pi-zgx: qwen38 or nvfp4 backend; pi-flashnext: Flash-Next backend; pi-flint: llama.cpp Flint
 pi-zgx()       { pi --model vllm-hpzgx/qwen "$@"; }
 pi-flashnext() { pi --model vllm-hpzgx/qwen3.8-flash-next-a5b "$@"; }
+pi-flint()     { pi --model llamacpp-hpzgx/flint "$@"; }

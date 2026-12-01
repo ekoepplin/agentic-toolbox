@@ -42,23 +42,12 @@ own `models.json`:
   [configuration.md](./configuration.md)).
   Same provider name, different baseUrl, so `pi-once.sh`'s default
   (`vllm-hpzgx`) works in both environments — no env override needed.
-- **Ollama** (optional) — add an `ollama-local` provider to whichever
-  `models.json` you run from:
-
-```json
-{
-  "providers": {
-    "ollama-local": {
-      "baseUrl": "http://localhost:11434/v1",
-      "api": "openai-completions",
-      "apiKey": "ollama",
-      "models": [{ "id": "qwen3.5:4b", "name": "Ollama qwen3.5 4B", "contextWindow": 32768, "maxTokens": 8192, "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 } }]
-    }
-  }
-}
-```
-
-(use `host.docker.internal:11434/v1` instead from a workbench).
+- **llama.cpp (Flint)** — `llamacpp-hpzgx` with model `flint`, on the same
+  tunnel port as vLLM (one HP-ZGX backend runs at a time). The Mac's
+  `models.json` (dotfiles) carries it; the dock step seeds it in every
+  workbench with the `host.docker.internal` baseUrl. Select it with
+  `--backend llamacpp`. (Ollama on HP-ZGX is retired; the former `ollama`
+  backend is gone.)
 
 Verify: `pi --list-models` must list the model before ralph will resolve it.
 
@@ -111,7 +100,7 @@ difference: backends map to `provider/model` patterns instead of env vars:
 | `--backend` | pi model pattern | default model |
 |---|---|---|
 | `vllm` | `vllm-hpzgx/<model>` | `$VLLM_DEFAULT_MODEL`, else `qwen` |
-| `ollama` | `ollama-local/<model>` | `$OLLAMA_DEFAULT_MODEL`, else `qwen3.5:4b` |
+| `llamacpp` | `llamacpp-hpzgx/<model>` | `flint` |
 | `anthropic` | `anthropic/<model>` | none — `--model` required (`pi --list-models`) |
 
 The launch itself:

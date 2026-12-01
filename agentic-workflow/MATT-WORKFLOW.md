@@ -60,7 +60,7 @@ agentic-workflow/ralph/afk.sh <issue-number> [max-iters] [--backend NAME] [--mod
 | `--backend` | Endpoint                                 | Example `--model` values                                         |
 |-------------|------------------------------------------|------------------------------------------------------------------|
 | `vllm`      | `host.docker.internal:8000` (SSH tunnel) | whatever the backend serves: `qwen`, `qwen3.8-flash-next-a5b` (`curl -s host.docker.internal:8000/v1/models`) |
-| `ollama`    | `host.docker.internal:11434` (SSH tunnel) | `qwen3.5:4b`, `qwen3.5:35b`                                      |
+| `llamacpp`  | `host.docker.internal:8000` (SSH tunnel, llama.cpp instead of vLLM) | `flint` (default)                                  |
 | `anthropic` | api.anthropic.com                         | `sonnet`, `opus`                                                 |
 
 Resolution order for both `--backend` and `--model`:
@@ -137,7 +137,7 @@ agentic-workflow/ralph/pi-once.sh <issue-number> [--backend NAME] [--model NAME]
 | `2` | refused (no/edited/stale plan, no bot identity, bad flags) |
 | `3` | green without any commit — the plan's Verify does not fail on the base; re-refine |
 
-Backends map to pi providers: `vllm` → `vllm-hpzgx/<model>` (default `qwen`), `ollama` → `ollama-local/<model>`, `anthropic` → `anthropic/<model>` (`--model` required). Plan format, gates and launch flags in detail: `docs/harnesses/pi-agent-harness/ralph-on-pi.md`.
+Backends map to pi providers: `vllm` → `vllm-hpzgx/<model>` (default `qwen`), `llamacpp` → `llamacpp-hpzgx/<model>` (default `flint`), `anthropic` → `anthropic/<model>` (`--model` required). Plan format, gates and launch flags in detail: `docs/harnesses/pi-agent-harness/ralph-on-pi.md`.
 
 ## 6. Retro — `/retro`
 
@@ -158,6 +158,6 @@ When ralph (or you) hits a hard bug, drop into `/diagnosing-bugs` — tight feed
 - `agentic-workflow/ralph/once.sh` runs `claude` with `--permission-mode acceptEdits` so the agent writes/edits without prompting, plus `--settings agentic-workflow/ralph/settings.ralph.json` (passed only if the file exists) — the allow-list of `git`/`gh`/`claude`/`scripts/check.sh` commands that keeps an AFK loop from stalling on permission prompts, with force-push denied. Make sure the issue scope is what you want before launching.
 - `afk.sh` exits when `gh issue view <n>` reports `state == "CLOSED"`, or after `max-iters` (default 10). Ctrl-C otherwise.
 - The script logs the resolved backend + model at start of each iteration: `ralph: backend=vllm model=qwen issue=#42`. Quick way to confirm routing.
-- Local-backend (`vllm` / `ollama`) requires the HP-ZGX SSH tunnel to be up. Diagnose with `check-vllm` (defined in `.devcontainer/claude-aliases.sh`; Ollama on HP-ZGX is retired, so the `ollama` backend only works against another Ollama endpoint).
+- Local backends (`vllm` / `llamacpp`) require the HP-ZGX SSH tunnel to be up and the matching server running on port 8000 (one at a time). Diagnose with `check-vllm` (defined in `.devcontainer/claude-aliases.sh`). Ollama on HP-ZGX is retired; the former `ollama` backend is gone.
 - Feedback gates are this plugin repo's own: `scripts/check.sh` (the `plugin.json` ↔ `skills/` drift guard, also `make check`) plus a `claude --plugin-dir .` load check. There is no unit-test framework; issues that touch the image or the dock step also need `make probe` / `make dock-e2e`.
 - The kanban board is not wired into ralph — there is no `move-issue.sh` in this repo, so move cards by hand.
