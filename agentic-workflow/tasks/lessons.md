@@ -168,3 +168,29 @@ Returning `[get_articles(lang, query) for lang, query in QUERIES]` from a `@dlt.
 `ENV PULSE_SERVER=…` in the Dockerfile made `rec` work under `docker exec`, so every probe passed — but users enter workbenches through sshd, whose sessions get a fresh environment without image `ENV`. Claude Code `/voice` then failed with `SoX could not open an audio capture device`. **Rule:** anything an SSH session needs goes into a config file (`/etc/pulse/client.conf.d/`, `/etc/profile.d/`, …), never image `ENV` alone; verify with `env -i` or a real `ssh -p <port>` session, not plain `docker exec`.
 
 ---
+
+## 2026-11-27 — answered beyond the question; guardrail vs. global merge rule
+
+### Answer the scope that was asked, first, in one line
+Asked "anything to add here?" about an open PR, I answered with three follow-ups in other repos,
+each explained at length. The owner replied "what? why explain". **Rule:** answer the asked scope
+first ("PR: nothing to add, merge it"). Extras go after it as one short line each, marked
+optional, with no reasoning until the owner asks.
+
+### In pi sessions started in this repo, the ralph guardrail outranks "merge it yourself"
+`.pi/extensions/ralph-guardrail.ts` blocks merging a PR (the gh CLI merge subcommand and the
+pulls merge API) and pushing to master in **every** pi session whose project is this repo, also
+when the work happens in another repo. It blocked merging hp-zgx-workflow#2 and a push to its
+unprotected master, even after the owner said "push everything to master". It matches the raw
+command text, so a heredoc that merely quotes those commands is blocked too. The global AGENTS.md
+says agents merge their own PRs. **Rule:** don't retry or route around the guard (no scripts, no
+bare push while on master). Put everything on the PR branch, give the owner the PR link plus the
+exact merge command, and name the conflict once so the owner can decide. Write text that quotes
+blocked commands with the file tool, not through bash.
+
+### Reproduce every causal claim before it goes into content
+A blog sentence said "`ECONNREFUSED`: your model is fine, the tunnel is gone". A throwaway
+`PI_CODING_AGENT_DIR` pointing pi at a dead port showed the model is irrelevant to that error:
+no tunnel gives `ECONNREFUSED`, tunnel up with no server gives `read ECONNRESET`. **Rule:** before
+writing "X means Y" in an article, reproduce both X and its nearest look-alike, and word the
+sentence to what the reproduction shows.
