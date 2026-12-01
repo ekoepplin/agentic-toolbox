@@ -96,9 +96,8 @@ deny-force-push rule has no direct equivalent. Two levers:
 - **Tool restriction** — `--tools read,edit,write,bash,grep,find,ls` (or
   `--exclude-tools`) narrows what the agent can do at all.
 - **Command blocking** — a `tool_call` extension can block specific commands.
-  The repo ships one: `.pi/extensions/ralph-guardrail.ts` blocks any
-  `git push` carrying `--force`/`-f` (auto-discovered once the project is
-  trusted; or load explicitly with `-e .pi/extensions/ralph-guardrail.ts`).
+  The repo ships none (the former `ralph-guardrail.ts` was removed: as a
+  project extension it also blocked merges in interactive sessions).
 
 The return shape is `{ block: true, reason?: string, terminate?: boolean }`
 (`terminate` additionally ends the agent run).
@@ -177,8 +176,7 @@ without a GitHub origin the scripts exit 2. A host must be onboarded first
    target's working tree and branch are never switched. Override the location
    with `RALPH_WORKTREES`.
 3. **qwen only commits.** The prompt forbids push, PR and merge; the
-   guardrail extension blocks force-push, `git push … master`, `gh pr merge`
-   and the merge API (defence in depth — the `master` ruleset is the control).
+   `master` ruleset is the control.
 4. **The harness verifies.** `pi-afk.sh` snapshots the stamped plan at start
    and stops (exit 2) if the live plan's hash differs after any iteration —
    also when someone re-stamped it. After every iteration `ralph_verify` runs
@@ -292,7 +290,7 @@ honors that flag exactly like Claude Code.
 
 - **No permission prompts, ever** — pi's built-in tools run with your user's
   permissions. `acceptEdits` has no counterpart because there is nothing to
-  accept. That is what makes the AFK loop simpler; use `--tools` and/or the
+  accept. That is what makes the AFK loop simpler; use `--tools` and/or a
   guardrail extension for the guardrails you had in `settings.ralph.json`.
 - **Session files** — every `pi -p` run saves a session under
   `~/.pi/agent/sessions/` by default (one file per ralph iteration).
