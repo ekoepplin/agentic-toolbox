@@ -10,14 +10,14 @@ usage() {
   cat >&2 <<EOF2
 Usage: $0 <issue-number> [--backend NAME] [--model NAME]
 
-  --backend  one of: anthropic | vllm | ollama
+  --backend  one of: anthropic | vllm | llamacpp
              default: \$RALPH_BACKEND, else 'vllm'
   --model    model id for the chosen backend
              default: \$RALPH_MODEL, else backend default
 
 Backend -> pi provider (see ~/.pi/agent/models.json):
   vllm      -> vllm-hpzgx
-  ollama    -> ollama-local
+  llamacpp  -> llamacpp-hpzgx (model flint)
   anthropic -> built-in anthropic provider (model required)
 EOF2
   exit 1
@@ -34,9 +34,9 @@ case "$BACKEND" in
     : "${MODEL:=${VLLM_DEFAULT_MODEL:-qwen}}"
     MODEL_PATTERN="vllm-hpzgx/$MODEL"
     ;;
-  ollama)
-    : "${MODEL:=${OLLAMA_DEFAULT_MODEL:-qwen3.5:4b}}"
-    MODEL_PATTERN="ollama-local/$MODEL"
+  llamacpp)
+    : "${MODEL:=flint}"
+    MODEL_PATTERN="llamacpp-hpzgx/$MODEL"
     ;;
   anthropic)
     # pi's catalog ids are not Claude Code's sonnet/opus shorthands — check `pi --list-models`

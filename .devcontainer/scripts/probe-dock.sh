@@ -52,7 +52,9 @@ pi --list-models | grep -q vllm-hpzgx \
   || { echo "FATAL: pi does not list the seeded vllm-hpzgx provider"; exit 1; }
 pi --list-models | grep -qE '^vllm-hpzgx\s+qwen\s' \
   || { echo "FATAL: pi does not list the qwen model"; exit 1; }
-echo "pi: model-list probe passed (vllm-hpzgx/qwen)"
+pi --list-models | grep -qE '^llamacpp-hpzgx\s+flint\s' \
+  || { echo "FATAL: pi does not list the seeded llamacpp-hpzgx/flint model"; exit 1; }
+echo "pi: model-list probe passed (vllm-hpzgx/qwen, llamacpp-hpzgx/flint)"
 
 # ── pi: deterministic skill expansion ───────────────────────────────────────
 # get_commands lists every /skill:name command pi would expand — the expansion
