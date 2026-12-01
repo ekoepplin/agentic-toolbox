@@ -4,31 +4,38 @@ Matt Pocock workflow mapped to this repo's `agentic-workflow/ralph/` execution l
 
 > **Development aid.** `agentic-workflow/` is committed but is not part of the plugin — `plugin.json` never lists it. The scripts resolve their own paths (and read `.env.ralph` from the repo root), so `agentic-workflow/ralph/afk.sh <N>` works from anywhere in the tree. Shared plumbing — `.env.ralph` loading, flag parsing, issue fetch, the AFK loop — lives in `ralph/lib.sh`; each entry script only maps its backend and launches its harness.
 
-The intended pipeline is **think → plan → break down → execute (loop) → refactor**. The `ralph/` folder is the execution stage. Issues with the right labels get picked up automatically.
+The pipeline follows upstream's **main flow** (`/ask-matt`, "idea → ship"): **grill → (prototype) → spec → tickets → implement → retro**, with `/improve-codebase-architecture` as recurring upkeep. The `ralph/` folder replaces upstream's interactive `/implement` with an unattended loop. It does **not** pick issues from the queue: you name one issue per invocation.
+
+Keep steps 1–4 in one unbroken context window (no clear/compact before `/to-tickets`), so grilling, spec and tickets build on the same thinking.
 
 ## 1. Think — `/grill-with-docs`
 
 Stress-test the idea against `GLOSSARY.md` + `docs/adr/`. Updates terminology and ADRs inline as decisions crystallise. Output: shared understanding, no code yet.
 
-## 2. Spec — `/to-spec`
+## 2. Prototype detour — `/prototype` (only if needed)
 
-Turn the grilled context into a spec (PRD) published as a GitHub issue on `ekoepplin/agentic-toolbox`. One spec per feature.
+When a question needs a runnable answer (state model, business logic, a UI you have to see): `/handoff` out, `/prototype` in a fresh session, `/handoff` the answer back. The prototype stays on a `prototype/<name>` branch as a primary source.
 
-## 3. Break down — `/to-tickets`
+## 3. Spec — `/to-spec`
 
-Slice the spec into independently-grabbable issues using tracer-bullet vertical slices. Each issue gets a triage label:
+Only for multi-session builds; a small change goes straight to step 5 in the same window. Turn the grilled context into a spec published as a GitHub issue in the target repo. One spec per feature.
 
-- `ready-for-agent` → ralph picks up
-- `ready-for-human` → you handle
-- `needs-info` / `needs-triage` → not actionable yet
+## 4. Break down — `/to-tickets`
 
-## 4. Triage — `/triage` (optional gatekeeper)
+Slice the spec into tracer-bullet tickets. Each ticket becomes a **sub-issue** of the spec, declares its **blocking edges** (native GitHub blocking links), and gets `ready-for-agent`: the tickets are agent-grabbable by construction. Work the **frontier**: any ticket whose blockers are all closed.
 
-State-machine review of incoming issues. Promotes `needs-triage` → `ready-for-agent` once fully specified.
+### On-ramps onto the main flow
+
+- **`/triage`** — only for issues you **didn't** create (bug reports, raw requests). It moves them through `needs-triage` / `needs-info` → `ready-for-agent` / `ready-for-human` / `wontfix`. Don't triage tickets `/to-tickets` produced.
+- **`/diagnosing-bugs`** — something is broken; see the diagnostic side-loop below.
+- **`/wayfinder`** — a huge, foggy effort that no single session can hold. It charts a map of decision tickets and hands off to `/to-spec` when the way is clear.
 
 ## 5. Execute — `ralph/` loop
 
-This is where the `ralph/` folder fits. Both scripts target **one specific issue per invocation** — they do not auto-pick from the queue. `pi-once.sh` / `pi-afk.sh` run the loop on pi under a stricter contract: refined issues only, harness-run Verify, PR on green, never a merge (see `docs/harnesses/pi-agent-harness/ralph-on-pi.md`).
+Upstream works tickets with `/implement` (one per fresh context) or `/implement-spec` (whole spec, parallel subagents, one integration branch). Here the `ralph/` loop does that job unattended, **one named issue per invocation**. Two variants:
+
+- **Claude Code** — `once.sh` / `afk.sh` (below): the agent runs its own gates and closes the issue with a `Closes #<N>` commit.
+- **pi** — `refine.sh` → `pi-once.sh` / `pi-afk.sh`: a stricter contract. Opus first writes and stamps an execution plan (files + `## Verify` commands) into the issue; qwen then implements in its own worktree on `ralph/issue-<N>`; the harness runs Verify and a scope gate itself, pushes and opens a PR on green, never merges, and labels `needs-opus` after 3 red iterations. See `docs/harnesses/pi-agent-harness/ralph-on-pi.md`.
 
 **One iteration** (interactive, one claude session against one issue):
 
@@ -46,7 +53,7 @@ agentic-workflow/ralph/afk.sh <issue-number> [max-iters] [--backend NAME] [--mod
 
 ### Backend & model selection
 
-Both scripts route claude to one of three backends. Pick the one that matches the model you want:
+`once.sh` and `afk.sh` route claude to one of three backends. Pick the one that matches the model you want:
 
 | `--backend` | Endpoint                                 | Example `--model` values                                         |
 |-------------|------------------------------------------|------------------------------------------------------------------|
@@ -93,15 +100,19 @@ Each iteration follows `agentic-workflow/ralph/prompt.md`:
 
 The kanban card is moved manually — this repo has no `move-issue.sh`.
 
-## 6. Refactor — `/improve-codebase-architecture`
+## 6. Retro — `/retro`
 
-After the slice lands, look for tight coupling / shallow modules and consolidate. Feeds new ADRs back into step 1.
+After a build, especially one that went sideways, run `/retro` in the same session (or point it at the ralph session log). It suggests changes to the agent's **environment**, not the code: mechanical mistakes become deterministic checks (e.g. in `scripts/check.sh` or a Verify block), judgement calls become coding standards, missing pointers go into `CLAUDE.md` / `ralph/prompt*.md`.
+
+## Codebase health — `/improve-codebase-architecture`
+
+Not tied to a slice: run it whenever there is a spare moment. It surveys for deepening opportunities (shallow modules, tight coupling); picking one is a new idea that enters the main flow at step 1. `/codebase-design` is the bench for designing the chosen module.
 
 ---
 
 ## Diagnostic side-loop
 
-When ralph (or you) hits a hard bug, drop into `/diagnosing-bugs` — reproduce → minimise → hypothesise → instrument → fix → regression test. Result feeds back into the current issue, not a new one.
+When ralph (or you) hits a hard bug, drop into `/diagnosing-bugs` — tight feedback loop that goes red on this bug → minimise → hypothesise → instrument → fix → regression test. Result feeds back into the current issue, not a new one. Afterwards run `/retro` to ask what would have prevented the bug; if there is no good seam to lock it down, that is a job for `/improve-codebase-architecture`.
 
 ## What's missing / worth knowing
 
