@@ -29,7 +29,7 @@ issue's triage label (`docs/agents/triage-labels.md`).
 11. [ ] #37 `ready-for-agent` — metrics collector + autonomy ladder state · blocked by #33
 12. [ ] #36 `ready-for-human` — L0 shadow run: five real tickets, owner merges · blocked by #31 #33 #34
 13. [ ] #38 `ready-for-agent` — meta loop: retro → one improvement → keep or revert · blocked by #34 #36 #37
-14. [ ] #56 `ready-for-human` — first host run: CONTEXT.md → GLOSSARY.md in sprungjob via the loop · blocked by #52 #53 #54 #55
+14. [ ] #56 `ready-for-human` — first host run: CONTEXT.md → GLOSSARY.md in sprungjob via the loop · blocked by #54 #55
 
 ## Done
 
