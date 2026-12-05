@@ -14,6 +14,16 @@ args:
     default: "1.7.0"
     pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
     buildArg: PI_VERSION
+  # The GitHub bot account as-bot commits, pushes and opens PRs as. Its token
+  # is the global sbx secret `github`, injected by the host proxy.
+  botUser:
+    default: "datadidact-bot"
+    pattern: '^[A-Za-z0-9-]+$'
+    buildArg: BOT_GIT_USER
+  botEmail:
+    default: "341405731+datadidact-bot@users.noreply.github.com"
+    pattern: '^\S+@\S+$'
+    buildArg: BOT_GIT_EMAIL
 
 provides:
   - "claude@${{ kit.args.claude }}"
