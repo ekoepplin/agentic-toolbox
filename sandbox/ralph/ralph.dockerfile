@@ -15,6 +15,10 @@
 # process in the sandbox can push wherever the bot can. as-bot still matters
 # for the commit author; the default-branch ruleset is the control.
 #
+# pi gets the HP-ZGX providers the dock step seeds in a workbench
+# (pi-models.json, kept equal by scripts/check.sh): the tunnel on the Mac is
+# host.docker.internal:8000, which ralph.yaml allows (issue #82).
+#
 # A mixin contributes only the files its final stage adds, so the last stage
 # starts from scratch and copies /usr/local (node, npm, the global packages).
 
@@ -23,6 +27,7 @@ ARG CLAUDE_CODE_VERSION
 ARG PI_VERSION
 ARG BOT_GIT_USER
 ARG BOT_GIT_EMAIL
+COPY pi-models.json /home-out/.pi/agent/models.json
 RUN mkdir -p /home-out/.config && \
     printf '%s\n' "BOT_GIT_USER=${BOT_GIT_USER}" "BOT_GIT_EMAIL=${BOT_GIT_EMAIL}" \
       'BOT_GH_TOKEN="${GH_TOKEN:-}"' > /home-out/.config/as-bot.env

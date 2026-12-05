@@ -42,6 +42,11 @@ own `models.json`:
   [configuration.md](./configuration.md)).
   Same provider name, different baseUrl, so `pi-once.sh`'s default
   (`vllm-hpzgx`) works in both environments — no env override needed.
+- **Sandbox** — the ralph mixin (`sandbox/ralph/`) ships the same two
+  providers as the dock step (`pi-models.json`, kept equal by
+  `scripts/check.sh`) with the `host.docker.internal` baseUrl, and its
+  network policy allows only the Mac's port 8000. `make sandbox-e2e` checks
+  that Qwen answers through the tunnel.
 - **llama.cpp (Flint)** — `llamacpp-hpzgx` with model `flint`, on the same
   tunnel port as vLLM (one HP-ZGX backend runs at a time). The Mac's
   `models.json` (dotfiles) carries it; the dock step seeds it in every
