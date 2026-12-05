@@ -35,6 +35,41 @@ capabilities:
       runtime:
         allow:
           - localhost:8000
+          # Anthropic, for pi's subscription login (see the credential below)
+          - api.anthropic.com:443
+          - platform.claude.com:443
+          - claude.com:443
+          - claude.ai:443
+          - mcp-proxy.anthropic.com:443
+
+  # Opus for refine and review (issue #83): pi's built-in `anthropic`
+  # provider with the owner's claude.ai subscription. pi's OAuth uses the
+  # same token endpoint as Claude Code, so this follows Docker's claude-mixin
+  # example (docker/sandbox-kit-spec, examples/claude-mixin): the proxy
+  # intercepts the token endpoint, keeps the real tokens on the Mac and
+  # renders only sentinels, here into pi's ~/.pi/agent/auth.json. One
+  # `/login anthropic` in a sandbox binds the subscription. Optional: without
+  # a binding, pi has no Anthropic login.
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    description: Anthropic subscription for pi (claude.ai OAuth)
+    config:
+      service: anthropic
+      phase: runtime
+      oauth:
+        tokenEndpoint: {host: platform.claude.com, path: /v1/oauth/token}
+        resourceHosts: [api.anthropic.com]
+        sentinels:
+          accessToken: sk-ant-oat01-proxy-managed
+          refreshToken: sk-ant-ort01-proxy-managed
+        credentialFile:
+          path: ~/.pi/agent/auth.json
+          structure:
+            anthropic:
+              type: oauth
+              access: "{{.AccessToken}}"
+              refresh: "{{.RefreshToken}}"
+              expires: "{{.ExpiresAt}}"
 
 provides:
   - "claude@${{ kit.args.claude }}"

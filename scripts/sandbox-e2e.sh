@@ -8,7 +8,8 @@
 #
 # Mac-only: needs sbx (installed and logged in, `sbx policy init` done, the
 # bot's token stored as the global sbx secret `github`, the HP-ZGX tunnel up
-# on localhost:8000) and
+# on localhost:8000, the Anthropic subscription bound once: see
+# sandbox/ralph/ralph.yaml) and
 # Docker with buildx. sbx builds local kits with the host's buildx, and
 # colima's default `docker` driver cannot export OCI images, so the script
 # uses (and creates once) a docker-container builder named sbx-kits via
@@ -36,6 +37,7 @@ PI_PIN="$(pin pi)"
 UV_PIN="$(sed -n 's|^FROM ghcr.io/astral-sh/uv:\([^ ]*\) AS uv$|\1|p' "$KIT/ralph.dockerfile")"
 BOT="$(pin botUser)"
 TARGET=ekoepplin/agentic-toolbox
+OPUS="${SANDBOX_E2E_OPUS:-claude-opus-5-5}"
 [[ -n "$CLAUDE_PIN" && -n "$PI_PIN" && -n "$UV_PIN" && -n "$BOT" ]] \
   || { echo "sandbox-e2e: cannot read the pins from $KIT" >&2; exit 2; }
 
@@ -106,6 +108,21 @@ probe "Qwen answers through the HP-ZGX tunnel" '
   grep -q "\"id\":\"qwen\"" /tmp/models || { echo "the tunnel serves no qwen model: $(cat /tmp/models)"; exit 1; }
   out="$(timeout 120 pi -p --model vllm-hpzgx/qwen --no-tools --no-session "Answer with exactly one word: ready" 2>/dev/null)"
   printf "%s\n" "$out" | tail -n1 | grep -Eiq "^ready[.!]?$" || { echo "qwen answered: ${out:-nothing (timeout?)}"; exit 1; }'
+
+# Opus on the owner's claude.ai subscription (#83), through pi. The real
+# OAuth tokens stay on the Mac; pi's auth.json holds only the proxy's
+# sentinels.
+probe "pi's Anthropic login holds only proxy sentinels" '
+  f=~/.pi/agent/auth.json
+  test -f "$f" || { echo "no $f: bind the subscription once (sbx create interactively, then /login anthropic in pi)"; exit 1; }
+  grep -q "\"access\": *\"sk-ant-oat01-proxy-managed\"" "$f" || { echo "$f has no sentinel access token"; exit 1; }
+  re="sk-ant-(oat|ort|api)[0-9]{2}-[A-Za-z0-9_-]{30,}"
+  ! printenv | grep -Eq "$re" || { echo "an Anthropic token is in the environment"; exit 1; }
+  t="$(sudo grep -rElI "$re" /home /etc /tmp /usr/local/etc /root 2>/dev/null | head -3)"
+  test -z "$t" || { echo "Anthropic token in: $t"; exit 1; }'
+probe "Opus answers through pi ($OPUS)" "
+  out=\"\$(timeout 120 pi -p --model anthropic/$OPUS --no-tools --no-session 'Answer with exactly one word: ready' 2>/dev/null)\"
+  printf '%s\\n' \"\$out\" | tail -n1 | grep -Eiq '^ready[.!]?\$' || { echo \"opus answered: \${out:-nothing}\"; exit 1; }"
 
 # Bot identity (#81): the VM holds only the sbx proxy's placeholder; the host
 # proxy injects the real token for gh and for git over HTTPS.
