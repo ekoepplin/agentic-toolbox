@@ -25,6 +25,17 @@ args:
     pattern: '^\S+@\S+$'
     buildArg: BOT_GIT_EMAIL
 
+capabilities:
+  # The HP-ZGX tunnel on the Mac (vLLM or llama.cpp, one at a time) and only
+  # that port. pi's providers in pi-models.json call host.docker.internal:8000;
+  # the sbx proxy resolves that to the Mac's localhost:8000, so the rule names
+  # localhost.
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - localhost:8000
+
 provides:
   - "claude@${{ kit.args.claude }}"
   - "pi@${{ kit.args.pi }}"

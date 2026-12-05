@@ -7,7 +7,8 @@
 # skills under skills/in-progress/ must NOT appear in the manifest.
 #
 # It also guards the sandbox kit's pins (sandbox/ralph/): Node, Claude Code,
-# pi and uv must match the base image (.devcontainer/Dockerfile).
+# pi and uv must match the base image (.devcontainer/Dockerfile), and its pi
+# providers must match the ones the dock step seeds.
 #
 # Portable to macOS's stock bash 3.2 (no mapfile), so it runs on a bare Mac
 # as well as in the workbench. Exits non-zero on any mismatch.
@@ -84,8 +85,24 @@ kit_uv="$(sed -n 's|^FROM ghcr.io/astral-sh/uv:\([^ ]*\) AS uv$|\1|p' "$KIT_DOCK
 [ -n "$base_uv" ] && [ "$kit_uv" = "$base_uv" ] \
   || err "$KIT_DOCKERFILE uv '$kit_uv' != '$base_uv' in $DOCKERFILE"
 
+# 5. The sandbox's pi providers equal the ones the dock step seeds in a
+#    workbench (the provider literals in dock.sh's seed_models).
+KIT_MODELS="sandbox/ralph/pi-models.json"
+DOCK_SH=".devcontainer/scripts/dock.sh"
+python3 - "$DOCK_SH" "$KIT_MODELS" <<'PY' || err "$KIT_MODELS providers differ from seed_models in $DOCK_SH"
+import ast, json, sys
+src = open(sys.argv[1]).read().split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+fn = next(n for n in ast.walk(ast.parse(src))
+          if isinstance(n, ast.FunctionDef) and n.name == "seed_models")
+seeded = {ast.literal_eval(n.targets[0].slice): ast.literal_eval(n.value)
+          for n in ast.walk(fn)
+          if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Subscript)
+          and getattr(n.targets[0].value, "id", "") == "providers"}
+sys.exit(0 if seeded and json.load(open(sys.argv[2]))["providers"] == seeded else 1)
+PY
+
 if [ "$fail" -ne 0 ]; then
   echo "check.sh: drift detected." >&2
   exit 1
 fi
-echo "check.sh: adapter manifest <-> disk in sync; sandbox kit pins match the base image."
+echo "check.sh: adapter manifest <-> disk in sync; sandbox kit pins and pi providers match the base."

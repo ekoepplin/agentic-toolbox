@@ -7,7 +7,8 @@
 # every probe passes; each failing probe names itself.
 #
 # Mac-only: needs sbx (installed and logged in, `sbx policy init` done, the
-# bot's token stored as the global sbx secret `github`) and
+# bot's token stored as the global sbx secret `github`, the HP-ZGX tunnel up
+# on localhost:8000) and
 # Docker with buildx. sbx builds local kits with the host's buildx, and
 # colima's default `docker` driver cannot export OCI images, so the script
 # uses (and creates once) a docker-container builder named sbx-kits via
@@ -76,6 +77,10 @@ probe "non-allowed destination blocked" '
   code="$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://example.com || true)"
   case "$code" in 2??|3??) echo "example.com answered $code"; exit 1;; esac'
 
+probe "Mac ports other than the HP-ZGX tunnel blocked" '
+  code="$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 http://host.docker.internal:8001/ || true)"
+  case "$code" in 2??|3??) echo "host.docker.internal:8001 answered $code"; exit 1;; esac'
+
 # Toolchain
 probe "claude $CLAUDE_PIN" "claude --version | grep -q '^$CLAUDE_PIN '"
 probe "pi $PI_PIN" "test \"\$(pi --version 2>/dev/null)\" = '$PI_PIN'"
@@ -91,6 +96,16 @@ probe "inner Docker builds and runs an image" '
   printf "FROM busybox\nRUN echo built > /ok\nCMD [\"cat\", \"/ok\"]\n" > Dockerfile &&
   docker build -q -t sandbox-e2e-tiny . >/dev/null &&
   test "$(docker run --rm sandbox-e2e-tiny)" = built'
+
+# Qwen on the HP-ZGX (#82), through the tunnel on the Mac. A dead tunnel
+# fails fast with a pointer instead of hanging pi.
+probe "pi lists the HP-ZGX providers" 'pi --list-models 2>/dev/null | grep -Eq "^vllm-hpzgx +qwen "'
+probe "Qwen answers through the HP-ZGX tunnel" '
+  code="$(curl -s -o /tmp/models -w "%{http_code}" --max-time 5 http://host.docker.internal:8000/v1/models || true)"
+  test "$code" = 200 || { echo "host.docker.internal:8000 gave HTTP ${code:-none}: is the HP-ZGX tunnel up on the Mac?"; exit 1; }
+  grep -q "\"id\":\"qwen\"" /tmp/models || { echo "the tunnel serves no qwen model: $(cat /tmp/models)"; exit 1; }
+  out="$(timeout 120 pi -p --model vllm-hpzgx/qwen --no-tools --no-session "Answer with exactly one word: ready" 2>/dev/null)"
+  printf "%s\n" "$out" | tail -n1 | grep -Eiq "^ready[.!]?$" || { echo "qwen answered: ${out:-nothing (timeout?)}"; exit 1; }'
 
 # Bot identity (#81): the VM holds only the sbx proxy's placeholder; the host
 # proxy injects the real token for gh and for git over HTTPS.
