@@ -6,6 +6,9 @@
 # (.claude-plugin/plugin.json), and nothing listed is missing on disk. Draft
 # skills under skills/in-progress/ must NOT appear in the manifest.
 #
+# It also guards the sandbox kit's pins (sandbox/ralph/): Node, Claude Code,
+# pi and uv must match the base image (.devcontainer/Dockerfile).
+#
 # Portable to macOS's stock bash 3.2 (no mapfile), so it runs on a bare Mac
 # as well as in the workbench. Exits non-zero on any mismatch.
 set -euo pipefail
@@ -62,8 +65,27 @@ while IFS= read -r d; do
     || err "draft 'skills/in-progress/$d' must not be listed in $PLUGIN_JSON"
 done <<< "$drafts"
 
+# 4. The sandbox kit carries the base image's pinned toolchain.
+DOCKERFILE=".devcontainer/Dockerfile"
+KIT_YAML="sandbox/ralph/ralph.yaml"
+KIT_DOCKERFILE="sandbox/ralph/ralph.dockerfile"
+base_arg() { sed -n "s/^ARG $1=//p" "$DOCKERFILE"; }
+kit_default() { sed -n "/^  $1:/,/default:/s/^ *default: *\"\(.*\)\"/\1/p" "$KIT_YAML"; }
+[ "$(kit_default claude)" = "$(base_arg CLAUDE_CODE_VERSION)" ] \
+  || err "$KIT_YAML claude default '$(kit_default claude)' != CLAUDE_CODE_VERSION '$(base_arg CLAUDE_CODE_VERSION)' in $DOCKERFILE"
+[ "$(kit_default pi)" = "$(base_arg PI_VERSION)" ] \
+  || err "$KIT_YAML pi default '$(kit_default pi)' != PI_VERSION '$(base_arg PI_VERSION)' in $DOCKERFILE"
+base_node="$(sed -n 's/^FROM \(node:[^ ]*\).*/\1/p' "$DOCKERFILE" | head -n1)"
+kit_node="$(sed -n 's/^FROM \(node:[^ ]*\) AS build$/\1/p' "$KIT_DOCKERFILE")"
+[ -n "$base_node" ] && [ "$kit_node" = "$base_node" ] \
+  || err "$KIT_DOCKERFILE node image '$kit_node' != '$base_node' in $DOCKERFILE"
+base_uv="$(sed -n 's|^COPY --from=ghcr.io/astral-sh/uv:\([^ ]*\) .*|\1|p' "$DOCKERFILE")"
+kit_uv="$(sed -n 's|^FROM ghcr.io/astral-sh/uv:\([^ ]*\) AS uv$|\1|p' "$KIT_DOCKERFILE")"
+[ -n "$base_uv" ] && [ "$kit_uv" = "$base_uv" ] \
+  || err "$KIT_DOCKERFILE uv '$kit_uv' != '$base_uv' in $DOCKERFILE"
+
 if [ "$fail" -ne 0 ]; then
-  echo "check.sh: adapter-manifest drift detected." >&2
+  echo "check.sh: drift detected." >&2
   exit 1
 fi
-echo "check.sh: adapter manifest <-> disk in sync."
+echo "check.sh: adapter manifest <-> disk in sync; sandbox kit pins match the base image."

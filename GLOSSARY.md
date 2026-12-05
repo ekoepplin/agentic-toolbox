@@ -24,6 +24,10 @@ _Avoid_: package, extension
 The host project's compose service: a container built from the base image in which the docked base, the host project's code, and every supported **harness** coexist. One per host project; it is the only service in the stack.
 _Avoid_: devcontainer (that is the thin IDE wrapper around the workbench), container (too generic)
 
+**Sandbox**:
+A microVM on the Mac (Docker Sandboxes) in which unattended ralph runs execute. Unlike the **workbench**, it is a security boundary: no Mac folder is mounted, the host Docker daemon is out of reach (it has its own), outbound network is limited to allowed destinations, and credentials are injected by a host-side proxy so the VM only sees placeholders. It carries the same pinned toolchain as the base image, not the base image itself.
+_Avoid_: hands (an image from the planning notes, not a term), VM (too generic), workbench (the unbounded compose container)
+
 **Component**:
 Any of the five things a plugin can contain: a **skill**, a **subagent** (`agents/`), a **slash command** (`commands/`), a **hook** (`hooks/`), or an **MCP server** (`.mcp.json`). "Tool" is not a component type — what one might loosely call a tool is really a script owned by a skill, a slash command, or an MCP server. Use the precise component name.
 _Avoid_: tool (too vague — name the actual component)
@@ -61,6 +65,7 @@ _Avoid_: installer (that word is reserved for how a Consumer repo installs the p
 - The **base** contains many **components** (skills, subagents, commands, hooks, MCP servers)
 - The **base** ships one **harness adapter** per supported **harness** (the Claude Code **plugin**, the pi configuration under `.pi/`, the Copilot CLI skill links)
 - A **Host project** **docks** the **base**: the base repo is mounted into the host's **workbench** and wired into every supported harness
+- Interactive sessions run on the Mac or in a **workbench**; unattended ralph runs belong in a **sandbox**
 - A **skill** is **shipped** or a **draft**; only shipped skills are listed in `plugin.json`
 - The marketplace delivery route for the **plugin** is retired; the adapter is delivered exclusively by docking
 - The **vendored skill set** is wired in by the **dock** step (`install-skills.sh`) and is never part of the **base**

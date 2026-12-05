@@ -217,8 +217,8 @@ comment with the findings and `ready-for-human` (exit 1).
   naming `#<N>` as parent) and removes the plan; the script checks both and
   comments the children on the parent (exit 0).
 - **Mac-only runtime gate** → a Verify line using `make image`, `make probe`,
-  `make probe-dock`, `make dock-e2e` or `docker compose` (not
-  `make -o image probe`), or a `human` verdict, sends the ticket to the owner
+  `make probe-dock`, `make dock-e2e`, `make sandbox-e2e`, `docker compose` or
+  any `sbx` call (not `make -o image probe`), or a `human` verdict, sends the ticket to the owner
   at once (`ready-for-human`, exit 1) — see `docs/harnesses/dock-e2e.md`.
 
 ### Launch flags, decoded

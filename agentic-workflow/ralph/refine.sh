@@ -44,9 +44,10 @@ trap 'rm -f "$LOG"' EXIT
 
 # A Verify command whose gate only works on the Mac (docs/harnesses/dock-e2e.md,
 # "Running the gates inside a workbench"): make image / probe / probe-dock /
-# dock-e2e, docker compose. `make -o image probe` runs in a workbench.
+# dock-e2e, docker compose; and the sandbox gates (sandbox-e2e, any sbx call).
+# `make -o image probe` runs in a workbench.
 mac_only() {
-  local seg args rest re_any='docker[[:space:]-]compose|dock-e2e'
+  local seg args rest re_any='docker[[:space:]-]compose|dock-e2e|sandbox-e2e|(^|[;&|(])[[:space:]]*sbx[[:space:]]'
   local re_img='[[:space:]](image|probe-dock)[[:space:]]' re_probe='[[:space:]]probe[[:space:]]'
   [[ "$1" =~ $re_any ]] && return 0
   while IFS= read -r seg; do
@@ -108,7 +109,7 @@ EOF
   git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$base" || { rm -rf "$wt"; fail "cannot check out base $base"; return 1; }
   while IFS= read -r cmd; do
     if mac_only "$cmd"; then
-      printf -- '- Verify `%s` needs a gate that only runs on the Mac (make image/probe/dock-e2e)\n' "$cmd" >> "$log"
+      printf -- '- Verify `%s` needs a gate that only runs on the Mac (make image/probe/dock-e2e/sandbox-e2e, sbx)\n' "$cmd" >> "$log"
       git -C "$PROJECT_ROOT" worktree remove --force "$wt"
       return 3
     fi
