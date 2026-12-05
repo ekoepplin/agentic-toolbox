@@ -19,7 +19,7 @@ BASE_IMAGE := agentic-toolbox-base:latest
 DOCKERFILE := .devcontainer/Dockerfile
 CONTEXT    := .devcontainer
 
-.PHONY: check image probe probe-voice probe-dock dock dock-e2e
+.PHONY: check image probe probe-voice probe-dock dock dock-e2e sandbox-e2e
 
 # The static gate: adapter-manifest drift guard (plugin.json <-> skills/).
 # No Docker needed; runs on a bare Mac.
@@ -145,3 +145,10 @@ probe-dock:
 # See docs/harnesses/dock-e2e.md.
 dock-e2e:
 	scripts/dock-e2e.sh
+
+# Issue #80: the sandbox gate. Creates a throwaway sbx microVM (shell workload
+# + the ralph toolchain mixin in sandbox/ralph/, no Mac folder mounted),
+# probes boundary, toolchain pins and the inner Docker Engine, removes it.
+# Mac-only: needs sbx and Docker with buildx.
+sandbox-e2e:
+	scripts/sandbox-e2e.sh
