@@ -7,12 +7,25 @@
 # (.devcontainer/Dockerfile; scripts/check.sh fails on drift): Node 22,
 # Claude Code, pi and uv.
 #
+# It also gives as-bot its bot identity (issue #81): ~/.config/as-bot.env names
+# the bot and hands as-bot the GH_TOKEN the sandbox sees, which is only the
+# sbx proxy's placeholder. The host proxy swaps in the real token (global sbx
+# secret `github`) for gh's Authorization header and git's Basic auth alike.
+# It does so for any github.com request, even one without credentials: every
+# process in the sandbox can push wherever the bot can. as-bot still matters
+# for the commit author; the default-branch ruleset is the control.
+#
 # A mixin contributes only the files its final stage adds, so the last stage
 # starts from scratch and copies /usr/local (node, npm, the global packages).
 
 FROM node:22-trixie-slim AS build
 ARG CLAUDE_CODE_VERSION
 ARG PI_VERSION
+ARG BOT_GIT_USER
+ARG BOT_GIT_EMAIL
+RUN mkdir -p /home-out/.config && \
+    printf '%s\n' "BOT_GIT_USER=${BOT_GIT_USER}" "BOT_GIT_EMAIL=${BOT_GIT_EMAIL}" \
+      'BOT_GH_TOKEN="${GH_TOKEN:-}"' > /home-out/.config/as-bot.env
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && \
     npm install -g --ignore-scripts "@earendil-works/pi-coding-agent@${PI_VERSION}" && \
     npm cache clean --force && \
@@ -22,4 +35,5 @@ FROM ghcr.io/astral-sh/uv:0.13.1 AS uv
 
 FROM scratch
 COPY --from=build /out/ /
+COPY --from=build --chown=1000:1000 /home-out/ /home/agent/
 COPY --from=uv /uv /uvx /usr/local/bin/

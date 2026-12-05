@@ -6,7 +6,8 @@
 # mounted, runs the probes inside it, and removes it again. Exits 0 only if
 # every probe passes; each failing probe names itself.
 #
-# Mac-only: needs sbx (installed and logged in, `sbx policy init` done) and
+# Mac-only: needs sbx (installed and logged in, `sbx policy init` done, the
+# bot's token stored as the global sbx secret `github`) and
 # Docker with buildx. sbx builds local kits with the host's buildx, and
 # colima's default `docker` driver cannot export OCI images, so the script
 # uses (and creates once) a docker-container builder named sbx-kits via
@@ -32,7 +33,9 @@ pin() { sed -n "/^  $1:/,/default:/s/^ *default: *\"\(.*\)\"/\1/p" "$KIT/ralph.y
 CLAUDE_PIN="$(pin claude)"
 PI_PIN="$(pin pi)"
 UV_PIN="$(sed -n 's|^FROM ghcr.io/astral-sh/uv:\([^ ]*\) AS uv$|\1|p' "$KIT/ralph.dockerfile")"
-[[ -n "$CLAUDE_PIN" && -n "$PI_PIN" && -n "$UV_PIN" ]] \
+BOT="$(pin botUser)"
+TARGET=ekoepplin/agentic-toolbox
+[[ -n "$CLAUDE_PIN" && -n "$PI_PIN" && -n "$UV_PIN" && -n "$BOT" ]] \
   || { echo "sandbox-e2e: cannot read the pins from $KIT" >&2; exit 2; }
 
 docker buildx inspect "$BUILDER" >/dev/null 2>&1 \
@@ -88,6 +91,29 @@ probe "inner Docker builds and runs an image" '
   printf "FROM busybox\nRUN echo built > /ok\nCMD [\"cat\", \"/ok\"]\n" > Dockerfile &&
   docker build -q -t sandbox-e2e-tiny . >/dev/null &&
   test "$(docker run --rm sandbox-e2e-tiny)" = built'
+
+# Bot identity (#81): the VM holds only the sbx proxy's placeholder; the host
+# proxy injects the real token for gh and for git over HTTPS.
+probe "no real GitHub token in the sandbox" '
+  re="ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
+  ! printenv | grep -Eq "$re" || { echo "a GitHub token is in the environment"; exit 1; }
+  f="$(sudo grep -rElI "$re" /home /etc /tmp /usr/local/etc /root 2>/dev/null | head -3)"
+  test -z "$f" || { echo "GitHub token in: $f"; exit 1; }'
+probe "gh logs in as $BOT" "test \"\$(gh api user --jq .login)\" = '$BOT'"
+
+# The loop's own bot check, then a real push of a scratch commit through
+# as-bot (a dry-run proves nothing: the proxy authenticates any github.com
+# request), its author checked on GitHub, and the scratch branch deleted.
+probe "ralph bot check passes against $TARGET" "
+  git clone -q --depth 1 https://github.com/$TARGET.git /tmp/target && cd /tmp/target &&
+  source agentic-workflow/ralph/lib.sh && ralph_target && ralph_require_bot"
+probe "as-bot pushes a commit authored by $BOT" "
+  cd /tmp/target && b=sandbox-e2e-scratch-$$ &&
+  .devcontainer/as-bot.sh git commit -q --allow-empty -m 'sandbox-e2e scratch commit (deleted again)' &&
+  .devcontainer/as-bot.sh git push -q origin HEAD:refs/heads/\$b 2>/dev/null &&
+  login=\"\$(gh api repos/$TARGET/commits/\$b --jq .author.login)\";
+  .devcontainer/as-bot.sh git push -q origin --delete \$b 2>/dev/null;
+  test \"\$login\" = '$BOT' || { echo \"commit author on GitHub: \${login:-none}\"; exit 1; }"
 
 if [[ "$fail" -ne 0 ]]; then
   echo "== sandbox-e2e: FAILED ==" >&2
