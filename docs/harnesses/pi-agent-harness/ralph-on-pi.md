@@ -47,6 +47,11 @@ own `models.json`:
   `scripts/check.sh`) with the `host.docker.internal` baseUrl, and its
   network policy allows only the Mac's port 8000. `make sandbox-e2e` checks
   that Qwen answers through the tunnel.
+  Opus runs through pi's `anthropic` provider on the owner's claude.ai
+  subscription: the sbx proxy keeps the OAuth tokens on the Mac and writes
+  only sentinels into the sandbox's `~/.pi/agent/auth.json`. Bind it once:
+  create a sandbox interactively (approve the `anthropic` OAuth credential),
+  then run `/login anthropic` in pi inside it.
 - **llama.cpp (Flint)** — `llamacpp-hpzgx` with model `flint`, on the same
   tunnel port as vLLM (one HP-ZGX backend runs at a time). The Mac's
   `models.json` (dotfiles) carries it; the dock step seeds it in every

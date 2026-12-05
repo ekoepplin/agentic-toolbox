@@ -19,6 +19,11 @@
 # (pi-models.json, kept equal by scripts/check.sh): the tunnel on the Mac is
 # host.docker.internal:8000, which ralph.yaml allows (issue #82).
 #
+# For Opus on the owner's claude.ai subscription (issue #83), pi carries
+# @gotgenes/pi-anthropic-auth, pinned as on the Mac. It shapes requests
+# whenever the access token starts with sk-ant-oat, which the sbx proxy's
+# sentinel in ~/.pi/agent/auth.json does.
+#
 # A mixin contributes only the files its final stage adds, so the last stage
 # starts from scratch and copies /usr/local (node, npm, the global packages).
 
@@ -35,6 +40,10 @@ RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && \
     npm install -g --ignore-scripts "@earendil-works/pi-coding-agent@${PI_VERSION}" && \
     npm cache clean --force && \
     mkdir -p /out/usr && cp -a /usr/local /out/usr/
+ARG PI_ANTHROPIC_AUTH_VERSION=3.6.0
+RUN HOME=/home/agent pi install "npm:@gotgenes/pi-anthropic-auth@${PI_ANTHROPIC_AUTH_VERSION}" && \
+    cp -a /home/agent/.pi/agent/settings.json /home/agent/.pi/agent/npm /home-out/.pi/agent/ && \
+    rm -rf /home/agent
 
 FROM ghcr.io/astral-sh/uv:0.13.1 AS uv
 
