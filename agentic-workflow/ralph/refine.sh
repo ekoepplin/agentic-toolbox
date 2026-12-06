@@ -1,5 +1,5 @@
 #!/bin/bash
-# Refine (Claude Opus): turn one ticket into a stamped execution plan that the
+# Refine (Opus, through pi): turn one ticket into a stamped execution plan that the
 # pi loop accepts. Opus reads the ticket, its comments and the code, and
 # writes `## Execution plan` + `## Verify` into the issue body
 # (prompt-refine.md). Scripted plan gates, not a model, then check the plan;
@@ -18,14 +18,14 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 usage() {
-  echo "Usage: $0 <issue-number> [--model NAME]   (default model: opus)" >&2
+  echo "Usage: $0 <issue-number> [--model PROVIDER/ID]   (default: \$RALPH_REFINE_MODEL, else anthropic/claude-opus-5-5)" >&2
   exit 2
 }
 
 ISSUE="${1:-}"
 [[ "$ISSUE" =~ ^[0-9]+$ ]] || usage
 shift
-MODEL=opus
+MODEL="${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --model) [[ $# -ge 2 && -n "$2" ]] || usage; MODEL="$2"; shift 2 ;;
@@ -160,9 +160,10 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
     mission="$mission"$'\n\n# PREVIOUS ATTEMPT\n\nThe plan gates rejected your last attempt:\n\n'"$(cat "$LOG")"
   fi
 
-  out="$(unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
-    "$AS_BOT" claude -p --settings "$RALPH_DIR/settings.ralph.json" \
-      --permission-mode acceptEdits --model "$MODEL" "$mission")" || true
+  # Opus runs in pi (the owner's Anthropic subscription, also in a sandbox);
+  # it reads code and edits the issue through gh, so no edit/write tools.
+  out="$("$AS_BOT" pi -a -p --model "$MODEL" --name "refine #$ISSUE" \
+      --tools read,bash,grep,find,ls "$mission")" || true
   printf '%s\n' "$out" >&2
   verdict="$(printf '%s\n' "$out" | grep '^RALPH-REFINE: ' | tail -n1 || true)"
   : > "$LOG"
