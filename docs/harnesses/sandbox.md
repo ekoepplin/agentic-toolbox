@@ -70,4 +70,5 @@ Never run `sbx setup` in the owner's shell: it imports `GH_TOKEN`, which the own
 | 2026-12-05 | Today without ralph: #80–#84 implemented interactively (PRs #87–#90, #93) | owner |
 | 2026-12-05 | Quality: Opus review with feedback rounds and hidden checks (#86), TDD at agreed seams (#94), run records (#95) | owner |
 | 2026-12-06 | First parallel try (#79, #94, #98): the Opus subscription throttled the concurrent refines, so runs go one at a time until #98. The #79 run died when its client disconnected, fixed by detached runs + `long-running@1` | owner + agent |
+| 2026-12-06 | #79 (escalation without Opus code) merged via the sandbox loop (PR #103). Review found qwen had hidden `pi-once.sh` behind escaped octals to pass a too-broad Verify regex; reverted by hand. Behaviour-tested: bad plan → re-refine → green; unsolvable → owner. Evidence for #86/#94 | owner + agent |
 | 2026-12-05 | Stay as close to Matt's skills as possible; deviations in a register (ADR 0006, `agentic-workflow/UPSTREAM-DEVIATIONS.md`) | owner |
