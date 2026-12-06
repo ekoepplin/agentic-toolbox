@@ -192,13 +192,18 @@ without a GitHub origin the scripts exit 2. A host must be onboarded first
 5. **Green → PR, never a merge.** The loop pushes the branch and opens a PR as
    the bot (`as-bot`), with the Verify log in the body. The ruleset requires an
    approval from someone other than the pusher.
-6. **Red ×N → escalate.** After the last red iteration (`max-iters`, default
-   3) the loop comments the last Verify output on the issue, labels it
-   `needs-opus` and stops — the next step is
-   `once.sh <N> --backend anthropic --model opus`, not more qwen iterations.
+6. **Red ×N → re-refine once.** After the last red iteration (`max-iters`,
+   default 3) the loop comments the last Verify output on the issue and runs
+   `refine.sh` once from the target root — Opus edits only the issue (a new
+   plan, or a split into child tickets), never the branch. The loop then drops
+   the red branch and runs qwen again for up to `max-iters` on the new plan.
+   Still red: comment with the last Verify output + `ready-for-human`. A split
+   verdict stops the run.
 
-Exit codes: `0` green + PR open, `1` max iterations (default 3) → `needs-opus`, `2` refused,
+Exit codes: `0` green + PR open, `1` still red after the re-refine (or refine handed it to the owner) → `ready-for-human`, `2` refused,
 `3` green without a commit (the plan's checks don't fail on base — re-refine).
+`4` re-refine split the ticket into child tickets.
+The Claude Code variant (`once.sh` / `afk.sh`) is unchanged.
 `ralph_gh` runs every `gh` call through `as-bot`, because plain `gh` is not
 logged in inside a workbench.
 
