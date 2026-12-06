@@ -147,6 +147,16 @@ probe "as-bot pushes a commit authored by $BOT" "
   .devcontainer/as-bot.sh git push -q origin --delete \$b 2>/dev/null;
   test \"\$login\" = '$BOT' || { echo \"commit author on GitHub: \${login:-none}\"; exit 1; }"
 
+# A run outlives its client (long-running capability): a detached process
+# started in one session is still alive after sbx's 30 s auto-stop grace.
+probe "sandbox outlives its last client" '
+  setsid nohup sleep 600 > /dev/null 2>&1 < /dev/null &
+  echo $! > /tmp/e2e-detached.pid'
+echo "      (waiting 40 s with no client attached)"
+sleep 40
+probe "detached process survived the disconnect" '
+  kill -0 "$(cat /tmp/e2e-detached.pid)" || { echo "the detached process is gone: the sandbox auto-stopped"; exit 1; }'
+
 if [[ "$fail" -ne 0 ]]; then
   echo "== sandbox-e2e: FAILED ==" >&2
   exit 1

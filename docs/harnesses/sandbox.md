@@ -21,6 +21,8 @@ make sandbox-e2e                                                     # check the
 
 Exit codes and details: MATT-WORKFLOW §5, Variant B.
 
+The run is **detached** inside the sandbox (log in `~/runs/<owner>-<repo>-<issue>.log` there). Closing the terminal, a sleeping Mac or Ctrl-C stops only the following on the Mac, never the run. Calling `sandbox.sh` again for the same ticket attaches to a run that is still going and prints its log from the start; when it is done, it prints the result (exit code, PR URL).
+
 ## One-time setup (owner)
 
 1. `brew trust docker/tap && brew install docker/tap/sbx`, then `sbx login` (Docker account).
@@ -45,6 +47,7 @@ Never run `sbx setup` in the owner's shell: it imports `GH_TOKEN`, which the own
 - Kit capability names have no hyphens (`botUser`). Each capability type may appear only once per kit.
 - sbx builds local kits with the host's buildx. colima's `docker` driver can't export OCI, hence the `sbx-kits` docker-container builder.
 - Local `sbx secret set --oauth` is OpenAI-only. Anthropic OAuth is bound through a kit's credential plus a login inside a sandbox.
+- sbx stops a sandbox 30 s after its last client session disconnects, and that kills every process in it. This happened to the first #79 run. The mixin therefore declares `long-running@1`, and the launcher detaches the run (`setsid nohup`). `make sandbox-e2e` checks that a detached process survives 40 s without a client.
 - A new mixin version needs a new sandbox. `sandbox.sh` recreates the sandbox when `sandbox/ralph/` changes.
 
 ## Decision log
@@ -66,4 +69,5 @@ Never run `sbx setup` in the owner's shell: it imports `GH_TOKEN`, which the own
 | 2026-12-05 | Opus runs through **pi** on the claude.ai subscription, not Claude Code | owner |
 | 2026-12-05 | Today without ralph: #80–#84 implemented interactively (PRs #87–#90, #93) | owner |
 | 2026-12-05 | Quality: Opus review with feedback rounds and hidden checks (#86), TDD at agreed seams (#94), run records (#95) | owner |
+| 2026-12-06 | First parallel try (#79, #94, #98): the Opus subscription throttled the concurrent refines, so runs go one at a time until #98. The #79 run died when its client disconnected, fixed by detached runs + `long-running@1` | owner + agent |
 | 2026-12-05 | Stay as close to Matt's skills as possible; deviations in a register (ADR 0006, `agentic-workflow/UPSTREAM-DEVIATIONS.md`) | owner |
