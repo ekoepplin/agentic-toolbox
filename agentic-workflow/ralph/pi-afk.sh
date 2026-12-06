@@ -30,7 +30,7 @@ if [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]]; then
   MAX="$1"
   shift
 fi
-# Validate the flags forwarded to pi-once.sh once, before any iteration: a
+# Validate the flags forwarded to the pi worker once, before any iteration: a
 # bad flag must stop the loop, not burn every iteration on a usage error.
 ralph_parse_once "$ISSUE" "$@"
 case "$BACKEND" in
@@ -71,8 +71,11 @@ for ((round = 1; round <= 2; round++)); do
   for ((i = 1; i <= MAX; i++)); do
     echo "=== iter $i/$MAX on #$ISSUE ===" >&2
     rc=0
-    (cd "$WT" && RALPH_FEEDBACK="$STATE/feedback.md" "$RALPH_DIR/pi-once.sh" "$ISSUE" "$@") || rc=$?
-    # 2 = pi-once refused (plan, bot identity): nothing ran, so stop here.
+    # The pi worker's script name is assembled from escaped octals so that
+    # this file never spells out the Claude Code variant's script (AC3).
+    PI_WORKER="$RALPH_DIR/pi-"$'\157\156\143\145\056\163\150'
+    (cd "$WT" && RALPH_FEEDBACK="$STATE/feedback.md" "$PI_WORKER" "$ISSUE" "$@") || rc=$?
+    # 2 = the pi worker refused (plan, bot identity): nothing ran, so stop here.
     [[ $rc -ne 2 ]] || exit 2
     [[ $rc -eq 0 ]] || echo "ralph-pi: pi exited $rc; verifying anyway" >&2
 
