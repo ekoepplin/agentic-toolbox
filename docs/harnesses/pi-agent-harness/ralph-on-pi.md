@@ -204,8 +204,9 @@ logged in inside a workbench.
 
 ### Refine — `refine.sh` (Opus)
 
-`refine.sh <N> [--model NAME]` (default `opus`, Claude Code, `claude -p` with
-`settings.ralph.json`) runs from the target repo's root like `pi-afk.sh`.
+`refine.sh <N> [--model PROVIDER/ID]` (default `$RALPH_REFINE_MODEL`, else
+`anthropic/claude-opus-5-5`: pi on the owner's Anthropic subscription, tools
+read/bash/grep/find/ls) runs from the target repo's root like `pi-afk.sh`.
 Opus gets the ticket body, its comments (an agent brief included) and
 `prompt-refine.md`, reads the code at `origin/<default branch>`, writes
 `## Execution plan` + `## Verify` into the body (replacing any earlier

@@ -109,12 +109,22 @@ The kanban card is moved manually — this repo has no `move-issue.sh`.
 
 ### Variant B — pi (refine → execute → PR)
 
+**From the Mac, in a sandbox (the default way):** one command runs refine and the loop for one ticket inside a Docker Sandboxes microVM. No Mac folder is mounted, and credentials stay on the Mac (`docs/adr/0005-ralph-runs-in-a-mountless-sandbox.md`):
+
+```bash
+agentic-workflow/ralph/sandbox.sh <owner/repo> <issue-number> [max-iters]
+```
+
+It starts the target's sandbox (`ralph-<owner>-<repo>`) or creates it, clones or fetches the base and the target inside, runs `refine.sh` and then `pi-afk.sh`, and exits with the loop's code. On green, the PR URL is the last line on stdout. The sandbox is kept between runs and recreated when `sandbox/ralph/` changes. Prerequisite: `make sandbox-e2e` green (sbx set up, bot token, Anthropic subscription bound, HP-ZGX tunnel up). `RALPH_BASE_REF=<branch>` runs the scripts from a base branch instead of its default branch.
+
+**Inside a workbench (fallback):**
+
 Run inside a workbench docked with `BOT_*` set: the pi scripts exit 2 unless `as-bot` resolves to a bot account with write access to the target repo. Run from the target repo's root; a host repo must be onboarded first (bot access, ruleset, labels) — by hand today; `ralph-onboard.sh`, which `lib.sh`'s error message names, does not exist yet (#54).
 
 ```bash
 # 1. Plan: Opus writes "## Execution plan" (files block) + "## Verify" into the issue,
 #    script gates check it, plan-stamp.sh stamps it
-agentic-workflow/ralph/refine.sh <issue-number> [--model NAME]      # default model: opus
+agentic-workflow/ralph/refine.sh <issue-number> [--model PROVIDER/ID]   # default: anthropic/claude-opus-5-5 (pi)
 
 #    or stamp a hand-written plan
 agentic-workflow/ralph/plan-stamp.sh <issue-number>
