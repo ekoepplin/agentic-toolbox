@@ -1,0 +1,69 @@
+# The ralph sandbox
+
+The owner talks to pi on the Mac (Pi Voice). Unattended ralph runs execute in a **sandbox**: a Docker Sandboxes (`sbx`) microVM with no Mac folder mounted. Opus thinks and judges (grill, refine, review, retro); qwen on the HP-ZGX implements. Why: `docs/adr/0005-ralph-runs-in-a-mountless-sandbox.md`. Spec: #77.
+
+```text
+Mac (trusted)                                   sandbox (assumed compromisable)
+you + mic → pi + Pi Voice                       shell workload + ralph mixin (sandbox/ralph/)
+  grill / spec / tickets / retro (Opus)           clones base + target from GitHub
+  agentic-workflow/ralph/sandbox.sh  ── sbx ──►   refine.sh (Opus via pi) → pi-afk.sh (qwen)
+sbx proxy on the Mac                              own Docker Engine, no host socket
+  network: deny by default + allow list           sees only credential sentinels
+  injects: bot GitHub token, Anthropic OAuth      output: branch + PR as datadidact-bot
+```
+
+## Run it
+
+```bash
+agentic-workflow/ralph/sandbox.sh <owner/repo> <issue> [max-iters]   # from the Mac
+make sandbox-e2e                                                     # check the whole setup
+```
+
+Exit codes and details: MATT-WORKFLOW §5, Variant B.
+
+## One-time setup (owner)
+
+1. `brew trust docker/tap && brew install docker/tap/sbx`, then `sbx login` (Docker account).
+2. `sbx policy init balanced`: deny by default, plus common development services.
+3. Bot token, resolved from `pass` on demand: `sbx secret set github --command '/opt/homebrew/bin/pass show env/DATADIDACT_BOT_GH_TOKEN'`.
+4. Anthropic subscription: create a sandbox with the ralph mixin interactively (`BUILDX_BUILDER=sbx-kits sbx create --name login shell --kit ./sandbox/ralph`), approve the `anthropic` OAuth credential, then run `/login anthropic` in pi inside it ("Copy code login"). `sbx secret ls` then shows `anthropic (oauth configured)`; the approval is in `~/.config/sbx/credentials.yaml` (domains only, no secret).
+5. Keep the HP-ZGX tunnel up on the Mac's `localhost:8000`.
+
+Never run `sbx setup` in the owner's shell: it imports `GH_TOKEN`, which the owner's zshrc sets to his own token, not the bot's.
+
+## What the mixin adds (`sandbox/ralph/`)
+
+- **Toolchain** at the base image's pins: Node 22, Claude Code, pi, uv (`scripts/check.sh` guards the pins). The `shell` workload brings Debian, git, gh, Docker Engine and the `agent` user.
+- **Bot identity:** `~/.config/as-bot.env` names the bot. `BOT_GH_TOKEN` is the proxy's placeholder in `GH_TOKEN`.
+- **pi providers** for the HP-ZGX (`pi-models.json`, equal to the dock step's, guarded by `check.sh`). The network rule allows `localhost:8000` only, because the proxy maps `host.docker.internal` to the Mac's localhost.
+- **Opus:** the `anthropic` OAuth credential, rendered as sentinels into `~/.pi/agent/auth.json`, plus `@gotgenes/pi-anthropic-auth` (the Mac's pin). Network rules cover the Anthropic hosts.
+
+## Findings
+
+- `sbx exec` costs about 0.3 s per call. A full sandbox run of a one-file ticket took 48 s (refine, one qwen iteration, PR).
+- The proxy authenticates **every** github.com request as the bot, even without credentials, so a `--dry-run` push proves nothing. The default-branch ruleset is the control.
+- Kit capability names have no hyphens (`botUser`). Each capability type may appear only once per kit.
+- sbx builds local kits with the host's buildx. colima's `docker` driver can't export OCI, hence the `sbx-kits` docker-container builder.
+- Local `sbx secret set --oauth` is OpenAI-only. Anthropic OAuth is bound through a kit's credential plus a login inside a sandbox.
+- A new mixin version needs a new sandbox. `sandbox.sh` recreates the sandbox when `sandbox/ralph/` changes.
+
+## Decision log
+
+| Date | Decision | By |
+|---|---|---|
+| 2026-12-02 | Explored the options: sbx, Gondolin, workbench via SSH, pi in the workbench. Workbench and Gondolin tested; sbx known only from its docs | agent |
+| 2026-12-05 | Isolate only ralph runs. The interactive pi session stays on the Mac; no tool routing | owner |
+| 2026-12-05 | qwen implements; Opus grills, refines, reviews, retros and never implements | owner |
+| 2026-12-05 | The owner merges after the review; auto-merge later | owner |
+| 2026-12-05 | Mountless sandbox: clone from GitHub, output = branch + PR | owner |
+| 2026-12-05 | No GCP access from the sandbox; Verify stays offline, loading stays in CI | owner |
+| 2026-12-05 | One named ticket per start, no queue | owner |
+| 2026-12-05 | New glossary term **Sandbox**, separate from **Workbench** | owner |
+| 2026-12-05 | First target: this repo, then sprungjob after onboarding | owner |
+| 2026-12-05 | Issues opened before 2026-11-01 closed (incl. #32/#33/#34/#41/#54) | owner |
+| 2026-12-05 | Sandbox base: built-in `shell` workload + own mixin with the base image's pins, not the toolbox image | owner |
+| 2026-12-05 | `sbx policy init balanced` | owner |
+| 2026-12-05 | Opus runs through **pi** on the claude.ai subscription, not Claude Code | owner |
+| 2026-12-05 | Today without ralph: #80–#84 implemented interactively (PRs #87–#90, #93) | owner |
+| 2026-12-05 | Quality: Opus review with feedback rounds and hidden checks (#86), TDD at agreed seams (#94), run records (#95) | owner |
+| 2026-12-05 | Stay as close to Matt's skills as possible; deviations in a register (ADR 0006, `agentic-workflow/UPSTREAM-DEVIATIONS.md`) | owner |

@@ -6,6 +6,8 @@ Matt Pocock workflow mapped to this repo's `agentic-workflow/ralph/` execution l
 
 The pipeline follows upstream's **main flow** (`/ask-matt`, "idea → ship"): **grill → (prototype) → spec → tickets → implement → retro**, with `/improve-codebase-architecture` as recurring upkeep. The `ralph/` folder replaces upstream's interactive `/implement` with an unattended loop. It does **not** pick issues from the queue: you name one issue per invocation.
 
+Where this repo deviates from upstream, and what to do on every skills bump: `agentic-workflow/UPSTREAM-DEVIATIONS.md` (rule: `docs/adr/0006-matt-skills-stay-the-source.md`). The sandbox the loop runs in: `docs/harnesses/sandbox.md`.
+
 Keep steps 1–4 in one unbroken context window (no clear/compact before `/to-tickets`), so grilling, spec and tickets build on the same thinking.
 
 ## 1. Think — `/grill-with-docs`
