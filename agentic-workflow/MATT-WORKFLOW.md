@@ -145,9 +145,12 @@ agentic-workflow/ralph/pi-once.sh <issue-number> [--backend NAME] [--model NAME]
 | Exit | Meaning |
 |---|---|
 | `0` | green — branch pushed, PR open, awaiting review |
-| `1` | still red after max iterations — issue labelled `needs-opus`, last Verify output commented; next: `once.sh <N> --backend anthropic --model opus` |
+| `1` | still red after max iterations, one Opus re-refine (`refine.sh`) and a fresh qwen run — issue labelled `ready-for-human`, last Verify output commented (also when the re-refine hands the ticket to the owner) |
 | `2` | refused (no/edited/stale plan, no bot identity, bad flags) |
 | `3` | green without any commit — the plan's Verify does not fail on the base; re-refine |
+| `4` re-refine split | the re-refine split the ticket into child tickets, commented on the parent — run the children |
+
+Opus never implements on this path: it only re-refines the issue and commits nothing. The Claude Code variant (`once.sh` / `afk.sh`) is unchanged.
 
 Backends map to pi providers: `vllm` → `vllm-hpzgx/<model>` (default `qwen`), `llamacpp` → `llamacpp-hpzgx/<model>` (default `flint`), `anthropic` → `anthropic/<model>` (`--model` required). Plan format, gates and launch flags in detail: `docs/harnesses/pi-agent-harness/ralph-on-pi.md`.
 
