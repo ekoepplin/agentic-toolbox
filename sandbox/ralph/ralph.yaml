@@ -26,6 +26,11 @@ args:
     buildArg: BOT_GIT_EMAIL
 
 capabilities:
+  # A ralph run outlives the Mac client that started it: without this, sbx
+  # stops the sandbox 30 s after the last session disconnects, killing the
+  # run (seen on #79). Explicit `sbx stop` still works.
+  - type: com.docker.sandbox/long-running@1
+
   # The HP-ZGX tunnel on the Mac (vLLM or llama.cpp, one at a time) and only
   # that port. pi's providers in pi-models.json call host.docker.internal:8000;
   # the sbx proxy resolves that to the Mac's localhost:8000, so the rule names
