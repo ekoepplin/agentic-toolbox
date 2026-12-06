@@ -1,0 +1,28 @@
+# UPSTREAM-DEVIATIONS.md
+
+Where this repo's agentic workflow deviates from the vendored **mattpocock-skills** (pinned in `.devcontainer/skills.lock`). The rule (`docs/adr/0006-matt-skills-stay-the-source.md`): Matt's skills are the source; we deviate only in the harness, and every deviation gets a row here. Our prompts **reference** a vendored skill (`/skill:tdd`, `/skill:code-review`) instead of restating it, so an upstream change reaches us without an edit.
+
+Pinned upstream: `mattpocock-skills = fe3b143` (update this line on every bump).
+
+## Register
+
+| # | Area | Upstream (Matt) | Ours | Why | To return to upstream | Ref |
+|---|---|---|---|---|---|---|
+| D1 | Implement | `/implement` (one ticket, fresh context) or `/implement-spec` (subagents, integration branch), interactive | `ralph/` loop: `refine.sh` → `pi-afk.sh`, unattended, one named ticket per run, PR on green, never a merge | The implementer is a weaker local model (qwen) running AFK; the harness, not the model, decides "green" | If a strong model implements interactively: use `/implement` as is | MATT-WORKFLOW §5 |
+| D2 | Plan | Tickets from `/to-tickets` are the contract | Opus adds `## Execution plan` (files block) + `## Verify` (tagged commands) to the ticket, gated by a script and stamped (hash); qwen can't change it | qwen follows a literal plan; the gates prove each AC check is red on the base | Drop with D1 | ralph-on-pi.md → Refine |
+| D3 | Implement prompt | `/implement` skill text | `ralph/prompt-pi.md` (own text: plan steps, Verify, staging discipline, no push) | Harness rules qwen must follow | Reduce to `/skill:implement` + harness rules only | #96 |
+| D4 | TDD | `tdd` skill: failing test first at agreed seams, tests stay in the repo | qwen gets `/skill:tdd` by reference; **ours:** the harness checks each new planned test is red without the implementation and green at the head | A weak model can write tests that pass by construction | Drop the red → green gate if review reliably catches tautological tests | #94 |
+| D5 | Review | `code-review` skill, run by the implementer after committing | Opus runs `/skill:code-review` (by reference) on qwen's diff before the PR; **ours:** verdict parsing, `fail` → feedback to qwen (≤ 2 rounds) → owner | The implementer reviewing its own work adds little signal for a weak model | Let the implementer run `code-review` itself (upstream) when the implementer is strong | #86 |
+| D6 | Hidden checks | none | Opus writes 1–3 checks at refine that qwen never sees; run after a green Verify | Guards against optimising for the known checks | Drop if review alone catches gaming | #86 |
+| D7 | Escalation | none (interactive) | red after the last iteration → one Opus re-refine → still red → `ready-for-human`; Opus never implements | Owner rule: qwen implements, Opus thinks and judges | Drop with D1 | #79 |
+| D8 | Where it runs | not specified | Sandbox (sbx microVM, no Mac folder), started by `ralph/sandbox.sh` | Isolation for AFK runs | none needed: environment, not workflow | ADR 0005 |
+| D9 | Run records | none | one JSON line per run (iterations, review rounds, models) | Judge qwen over time | Drop when no longer needed | #95 |
+
+Not deviations: grill, prototype, spec, tickets, triage, retro and `/improve-codebase-architecture` run as upstream skills, unchanged (MATT-WORKFLOW §1–4, §6).
+
+## On every upstream bump (`skills.lock`)
+
+1. Read the upstream diff between the pinned ref and the new one (`git -C .agents/skills/mattpocock-skills log --stat <old>..<new>`), above all `implement`, `implement-spec`, `tdd`, `code-review`, `to-tickets`, `triage`.
+2. Walk the register: for each row, does upstream now cover it? Then drop or shrink the deviation (its "To return to upstream" column) in the same PR or a follow-up ticket.
+3. Check that skills we reference by name (`tdd`, `code-review`, `implement`) still exist under that name; rename references if upstream renamed them.
+4. Update the "Pinned upstream" line above and MATT-WORKFLOW if the flow changed.
