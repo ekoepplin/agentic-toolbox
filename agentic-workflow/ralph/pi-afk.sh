@@ -9,10 +9,13 @@
 # Exit: 0 green + PR open · 1 still red after max iterations (default 3), one
 #       Opus re-refine (refine.sh) and a fresh qwen run, or the re-refine
 #       handed the ticket to the owner: labelled ready-for-human, last Verify
-#       output commented · 2 refused (no plan, stale plan, bad args) · 3 green
-#       without any commit (the plan's checks don't fail on base) · 4 the
-#       re-refine split the ticket into child tickets
-#       · 5 hidden checks unavailable: Opus gave no valid section; nothing pushed
+#       output commented, or the Opus review (/skill:code-review) still fail
+#       after 2 review rounds (a red hidden check counts as a fail): the last
+#       review commented, ready-for-human · 2 refused (no plan, stale plan,
+#       bad args) · 3 green without any commit (the plan's checks don't fail
+#       on base) · 4 the re-refine split the ticket into child tickets
+#       · 5 hidden checks unavailable: Opus gave no valid section; or review
+#       error (pi failed, no RALPH-REVIEW line); nothing pushed
 #
 # See lib.sh and docs/harnesses/pi-agent-harness/ralph-on-pi.md.
 set -euo pipefail
@@ -53,6 +56,7 @@ WT="${RALPH_WORKTREES:-$HOME/.cache/ralph}/${REPO/\//-}/issue-$ISSUE"
 STATE="$WT.state"
 mkdir -p "$STATE"
 hidden=""
+reviews=0
 trap 'rm -f "${hidden:-}"' EXIT
 
 for ((round = 1; round <= 2; round++)); do
@@ -102,26 +106,43 @@ for ((round = 1; round <= 2; round++)); do
       hrc=0
       ralph_hidden_checks "$(cat "$hidden")" "$BRANCH" "$STATE/hidden.log" || hrc=$?
       rm -f "$hidden"
+      sha="$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")"
       if [[ $hrc -ne 0 ]]; then
         echo "ralph-pi: hidden checks red after iter $i" >&2
         {
-          printf 'Verify is green on your last commit (%s), but the hidden checks failed for:\n\n' "$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")"
+          printf 'Verify is green on your last commit (%s), but the hidden checks failed for:\n\n' "$sha"
           grep FAILED "$STATE/hidden.log"
           printf '\nRe-read those acceptance criteria and implement the behaviour they ask for, not only what Verify checks.\n'
-        } > "$STATE/feedback.md"
-        continue
+        } > "$STATE/review.md"
+      else
+        if ! ralph_review "$ISSUE" "$BRANCH" "$STATE/verify.log" "$STATE/review.md" || ! verdict="$(ralph_review_verdict "$STATE/review.md")"; then
+          echo "ralph-pi: review error — pi failed or no RALPH-REVIEW line in $STATE/review.md; not pushing" >&2
+          exit 5
+        fi
+        if [[ "$verdict" == pass ]]; then
+          "$AS_BOT" git -C "$WT" push -q -u origin "$BRANCH"
+          pr="$(ralph_gh pr list --repo "$REPO" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')"
+          if [[ -z "$pr" ]]; then
+            title="$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json title --jq .title)"
+            body="$(printf 'Closes #%s\n\nImplemented by the pi loop (qwen). Verify run by the harness on %s:\n\n```\n%s\n```\n\nReview (Opus, /skill:code-review):\n\n%s\n' "$ISSUE" "$sha" "$(tail -c 6000 "$STATE/verify.log")" "$(cat "$STATE/review.md")")"
+            pr="$(ralph_gh pr create --repo "$REPO" --base "$DEFAULT_BRANCH" --head "$BRANCH" --title "$title" --body "$body")"
+          fi
+          echo "ralph-pi: PR $pr — awaiting review (the loop never merges)" >&2
+          echo "$pr"
+          exit 0
+        fi
+        echo "ralph-pi: review fail after iter $i" >&2
       fi
-      "$AS_BOT" git -C "$WT" push -q -u origin "$BRANCH"
-      pr="$(ralph_gh pr list --repo "$REPO" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')"
-      if [[ -z "$pr" ]]; then
-        title="$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json title --jq .title)"
-        body="$(printf 'Closes #%s\n\nImplemented by the pi loop (qwen). Verify run by the harness on %s:\n\n```\n%s\n```\n' \
-          "$ISSUE" "$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")" "$(tail -c 6000 "$STATE/verify.log")")"
-        pr="$(ralph_gh pr create --repo "$REPO" --base "$DEFAULT_BRANCH" --head "$BRANCH" --title "$title" --body "$body")"
+      reviews=$((reviews + 1))
+      if [[ $reviews -ge 2 ]]; then
+        echo "ralph-pi: review still fail after 2 review rounds on #$ISSUE — handing this ticket to the owner" >&2
+        ralph_gh issue comment "$ISSUE" --repo "$REPO" --body "$(printf 'ralph-pi: review still fail after 2 review rounds on `%s` (%s) — handing this ticket to the owner.\n\nLast review:\n\n%s\n' "$BRANCH" "$sha" "$(cat "$STATE/review.md")")" >/dev/null
+        ralph_gh issue edit "$ISSUE" --repo "$REPO" --add-label ready-for-human --remove-label ready-for-agent >/dev/null
+        exit 1
       fi
-      echo "ralph-pi: PR $pr — awaiting review (the loop never merges)" >&2
-      echo "$pr"
-      exit 0
+      { printf 'The review of your last commit (%s) failed. Fix every failing point below, commit again, and touch only the planned files.\n\n' "$sha"; cat "$STATE/review.md"; } > "$STATE/feedback.md"
+      i=0
+      continue
     fi
 
     echo "ralph-pi: Verify or scope gate red after iter $i" >&2
