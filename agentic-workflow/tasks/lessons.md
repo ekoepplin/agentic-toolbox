@@ -201,3 +201,8 @@ Owner's standing workflow for content: change locally, say "done, read it at <lo
 
 ### Write new insights to the docs right away, then push master
 While getting the Mac mini's sandbox setup to green I found several things (colima must run, `sbx policy init`, approving the credential is not the login, `start-local-setup --qwen4`, `restart=no` on the model container) and only offered to document them. **Rule:** as soon as a new insight is confirmed, put it into the matching doc (`docs/harnesses/sandbox.md`, `connecting-local-models.md`, `agentic-workflow/tasks/todo.md`) without asking, commit, and get it onto `master`. A direct push is rejected by the ruleset ("Changes must be made through a pull request"): push a branch, `gh pr create --head <branch> --fill`, then `gh pr merge <n> --merge --admin --delete-branch`.
+
+## 2026-12-07 — asked the owner about open points he leaves to me
+
+### Decide open points with the recommendation, then push and merge
+I kept ending with "should I…?" for choices where I had already made a recommendation (#119 approach, doc edits). The owner does not review PRs. **Rule:** when something is open and I have a recommendation, record it (issue comment / Retro block), implement it, push and merge (`gh pr merge <n> --merge --admin --delete-branch`). Ask only when there is no clear recommendation or the change is irreversible outside the repo.

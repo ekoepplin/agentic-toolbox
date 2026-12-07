@@ -17,11 +17,10 @@ First retro with the stand-in process (MATT-WORKFLOW §6, register D10).
 Decided 2026-12-07: hidden checks must be out of qwen's reach (#119 before #110); the dlt
 entries in `lessons.md` are deleted.
 
-Open owner decision:
-1. #119 approach. Recommended A: Opus writes the checks only after qwen's Verify is green,
+#119 approach A (decided by the agent, owner delegates open points 2026-12-07): Opus writes the checks only after qwen's Verify is green,
    from the acceptance criteria without the diff, runs them and deletes them; drops #109's
-   refine/plan-gate/issue-body parts. Alternatives: B on the Mac (breaks the mountless
-   sandbox), C root-only file in the sandbox (fragile if `agent` has sudo).
+   refine/plan-gate/issue-body parts. Rejected: B on the Mac (breaks the mountless sandbox),
+   C root-only file in the sandbox (fragile if `agent` has sudo).
 
 GitHub issues are the source of truth; this file only says where to pick up.
 Background: `docs/harnesses/sandbox.md` (decision log, last row 2026-12-06),
@@ -36,7 +35,8 @@ reviews the PR (`/skill:code-review`, scan for gamed Verify checks as in PR
 #103, behaviour test with a scratch ticket in the sandbox), merges as
 `datadidact-bot` (`gh pr merge <n> --merge --admin --delete-branch`), runs the
 retro (MATT-WORKFLOW §6: inbox, determinism, prune, Retro block above), next.
-Call the owner only when a ticket stays stuck or a decision is not in the spec.
+Call the owner only when a ticket stays stuck or there is no clear recommendation;
+otherwise decide with the recommendation, record it, merge.
 #108 turns this into a script.
 
 Start prompt for a new session:
