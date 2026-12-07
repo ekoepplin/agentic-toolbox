@@ -11,7 +11,8 @@
 # Run it from the root of the target repo, like pi-afk.sh.
 #
 # Exit: 0 plan stamped, or ticket split into child tickets
-#       1 handed to the owner (ready-for-human) · 2 bad args / no access / model unreachable
+#       1 handed to the owner (ready-for-human) · 2 bad args / no access / model unreachable,
+#       or the model call still failing (429, overload, pi error) after the retries
 #
 # See docs/harnesses/pi-agent-harness/ralph-on-pi.md -> Refine.
 set -euo pipefail
@@ -37,6 +38,8 @@ REREFINES=2          # re-refines after the first attempt
 MAX_FILES=6          # plan size limit: files in the files block ...
 MAX_LINES=60         # ... and non-blank lines in Execution plan + Verify
 COMMENTS="${RALPH_REFINE_COMMENTS:-10}" # newest issue comments the ticket gets
+INFRA_RETRIES="${RALPH_INFRA_RETRIES:-3}" # retries of a failed model call; they never cost a plan attempt
+BACKOFF="${RALPH_BACKOFF_SECONDS:-60}"     # first wait; doubles per retry
 
 ralph_target
 AS_BOT="$RALPH_ROOT/.devcontainer/as-bot.sh"
@@ -166,16 +169,28 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
 
   # Opus runs in pi (the owner's Anthropic subscription, also in a sandbox);
   # it reads code and edits the issue through gh, so no edit/write tools.
-  prc=0
-  out="$("$AS_BOT" pi -a -p --model "$MODEL" --name "refine #$ISSUE" \
-      --tools read,bash,grep,find,ls "$mission" 2>"$LOG.err")" || prc=$?
-  cat "$LOG.err" >&2
-  if [[ $prc -ne 0 ]] && ralph_conn_error "$LOG.err"; then
-    echo "refine: #$ISSUE: model unreachable — stopping; nothing changed" >&2
-    exit 2
-  fi
-  printf '%s\n' "$out" >&2
-  verdict="$(printf '%s\n' "$out" | grep '^RALPH-REFINE: ' | tail -n1 || true)"
+  retry=0
+  while :; do
+    prc=0
+    out="$("$AS_BOT" pi -a -p --model "$MODEL" --name "refine #$ISSUE" \
+        --tools read,bash,grep,find,ls "$mission" 2>"$LOG.err")" || prc=$?
+    cat "$LOG.err" >&2
+    if [[ $prc -ne 0 ]] && ralph_conn_error "$LOG.err"; then
+      echo "refine: #$ISSUE: model unreachable — stopping; nothing changed" >&2
+      exit 2
+    fi
+    printf '%s\n' "$out" >&2
+    verdict="$(printf '%s\n' "$out" | grep '^RALPH-REFINE: ' | tail -n1 || true)"
+    if [[ -n "$verdict" ]] || ! ralph_infra_error "$out" "$LOG.err" "$prc"; then break; fi
+    if [[ $retry -ge $INFRA_RETRIES ]]; then
+      echo "refine: #$ISSUE: model call still failing after $INFRA_RETRIES retries — stopping; nothing changed" >&2
+      exit 2
+    fi
+    wait=$((BACKOFF * (1 << retry)))
+    retry=$((retry + 1))
+    echo "refine: #$ISSUE: model call failed (pi exit $prc, no verdict) — retry $retry/$INFRA_RETRIES in ${wait}s; not a plan attempt" >&2
+    sleep "$wait"
+  done
   : > "$LOG"
   case "$verdict" in
     "RALPH-REFINE: human"*)

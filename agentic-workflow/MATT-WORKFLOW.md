@@ -144,7 +144,7 @@ agentic-workflow/ralph/pi-afk.sh <issue-number> [max-iters] [--backend NAME] [--
 agentic-workflow/ralph/pi-once.sh <issue-number> [--backend NAME] [--model NAME]
 ```
 
-`refine.sh` exits `0` when the plan is stamped (or the ticket was split into child tickets because the plan exceeds 6 files / 60 lines), `1` when the ticket went to the owner (`ready-for-human`: gates still red after 2 re-refines, a Verify gate that only runs on the Mac, or Opus routed it there), and `2` when the model is unreachable (nothing changed).
+`refine.sh` exits `0` when the plan is stamped (or the ticket was split into child tickets because the plan exceeds 6 files / 60 lines), `1` when the ticket went to the owner (`ready-for-human`: gates still red after 2 re-refines, a Verify gate that only runs on the Mac, or Opus routed it there), and `2` when the model is unreachable or the model call still fails after its retries (nothing changed). A failed model call (429, overload, pi error, no output) is retried with back-off (`RALPH_INFRA_RETRIES`, default 3; `RALPH_BACKOFF_SECONDS`, default 60, doubling) and never counts as a plan attempt.
 
 A split ticket stays open as the parent of its children: `refine.sh` links them as sub-issues with native blockers (`ralph_link_split` in `lib.sh`). The split ticket closes once all its children are closed — neither GitHub nor the harness does that automatically: the orchestrator closes the split ticket once its last child is closed (`gh issue comment <N>`, then `gh issue close <N>`).
 
