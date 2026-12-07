@@ -6,7 +6,7 @@ Read the ticket body, every comment (an agent brief or owner comment there is pa
 
 # THE PLAN
 
-Write the plan into the issue body with `gh issue edit <N> --repo <owner/name> --body-file - <<'EOF' … EOF`. Keep the ticket's own sections (What to build, Acceptance criteria, …) unchanged and put these three sections **last**, in this order. If the body already has them, **replace** them — there must be exactly one of each. Do not write a `<!-- ralph:plan … -->` marker; the harness stamps the plan after its gates pass.
+Write the plan into the issue body with `gh issue edit <N> --repo <owner/name> --body-file - <<'EOF' … EOF`. Keep the ticket's own sections (What to build, Acceptance criteria, …) unchanged and put these two sections **last**, in this order. If the body already has them, **replace** them — there must be exactly one of each. Do not write a `<!-- ralph:plan … -->` marker; the harness stamps the plan after its gates pass.
 
 ````markdown
 ## Execution plan
@@ -27,13 +27,6 @@ path/to/new-file (new)
 <command>  # AC2 AC3
 make check  # guard
 ```
-
-## Hidden checks
-
-```
-<command>  # AC<n>
-<command>  # AC<n>
-```
 ````
 
 Rules the harness checks (it rejects the plan otherwise):
@@ -41,7 +34,6 @@ Rules the harness checks (it rejects the plan otherwise):
 - The files block lists every file the change touches, one per line; each exists at the base sha or is marked ` (new)`. qwen may change nothing else.
 - Every Verify line is one shell command run from the repo root, ending in a tag: `# AC<n>` for the acceptance criteria it proves (numbered in their order in the ticket), or `# guard` for a check that must stay green (e.g. `make check`).
 - Every acceptance criterion has at least one `# AC<n>` command that **fails on the base sha** and passes once the plan is done. Guards may pass on base.
-- `## Hidden checks` goes last, after Verify: 1–3 commands, each tagged `# AC<n>`, that an implementation gaming Verify would fail (test behaviour, not grep). qwen never sees it; never mention it in the plan steps.
 - The plan states what is out of scope.
 - Size limit (in the MISSION line): over it, do not write a plan — split the ticket (below).
 - Verify uses only gates that run inside a workbench: `make check`, `make -o image probe`, `bash .devcontainer/scripts/probe-dock.sh`, plain shell checks. Never `make image`, `make probe`, `make probe-dock`, `make dock-e2e` or `docker compose`.

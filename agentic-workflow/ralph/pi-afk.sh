@@ -12,6 +12,7 @@
 #       output commented · 2 refused (no plan, stale plan, bad args) · 3 green
 #       without any commit (the plan's checks don't fail on base) · 4 the
 #       re-refine split the ticket into child tickets
+#       · 5 hidden checks unavailable: Opus gave no valid section; nothing pushed
 #
 # See lib.sh and docs/harnesses/pi-agent-harness/ralph-on-pi.md.
 set -euo pipefail
@@ -51,6 +52,8 @@ BRANCH="ralph/issue-$ISSUE"
 WT="${RALPH_WORKTREES:-$HOME/.cache/ralph}/${REPO/\//-}/issue-$ISSUE"
 STATE="$WT.state"
 mkdir -p "$STATE"
+hidden=""
+trap 'rm -f "${hidden:-}"' EXIT
 
 for ((round = 1; round <= 2; round++)); do
   # Snapshot of the stamped plan: Verify and the scope gate run from it, and the
@@ -89,7 +92,17 @@ for ((round = 1; round <= 2; round++)); do
         echo "ralph-pi: green without any commit — the plan's Verify does not fail on base; re-refine #$ISSUE" >&2
         exit 3
       fi
-      if ! ralph_hidden_checks "$PLAN_BODY" "$BRANCH" "$STATE/hidden.log"; then
+      hidden="$(mktemp "${TMPDIR:-/tmp}/ralph-hidden-checks.XXXXXX")"
+      plan_base="$(ralph_plan_marker "$PLAN_BODY")"
+      if ! ralph_opus_hidden "$PLAN_BODY" "${plan_base%% *}" "$hidden"; then
+        rm -f "$hidden"
+        echo "ralph-pi: hidden checks unavailable — Opus gave no valid '## Hidden checks' section; not pushing" >&2
+        exit 5
+      fi
+      hrc=0
+      ralph_hidden_checks "$(cat "$hidden")" "$BRANCH" "$STATE/hidden.log" || hrc=$?
+      rm -f "$hidden"
+      if [[ $hrc -ne 0 ]]; then
         echo "ralph-pi: hidden checks red after iter $i" >&2
         {
           printf 'Verify is green on your last commit (%s), but the hidden checks failed for:\n\n' "$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")"
