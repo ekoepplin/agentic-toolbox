@@ -119,6 +119,12 @@ agentic-workflow/ralph/sandbox.sh <owner/repo> <issue-number> [max-iters]
 
 It starts the target's sandbox (`ralph-<owner>-<repo>`) or creates it, clones or fetches the base and the target inside, runs `refine.sh` and then `pi-afk.sh`, and exits with the loop's code. On green, the PR URL is the last line on stdout. The sandbox is kept between runs and recreated when `sandbox/ralph/` changes. Prerequisite: `make sandbox-e2e` green (sbx set up, bot token, Anthropic subscription bound, HP-ZGX tunnel up). `RALPH_BASE_REF=<branch>` runs the scripts from a base branch instead of its default branch.
 
+#### Parallel runs
+
+The frontier — the open tickets whose blockers are all closed — can be worked in parallel: one `sandbox.sh` call per unblocked ticket, each in its own terminal. Which tickets may run together is the tracker's decision, from the blocking edges `/to-tickets` writes; the launcher does not compute it. Each run checks the base scripts out in its own worktree (`~/runs/<key>.base`, removed afterwards), ralph's per-ticket worktrees keep the target work apart, and a mixin change is refused while a run is active (exit 2).
+
+Limits: one HP-ZGX model server serves all qwen runs, so each concurrent run gets slower; and the Opus subscription throttles concurrent refines (on 2026-12-06 two of three runs got no first response within 7 minutes). Start two or three runs, not the whole frontier.
+
 **Inside a workbench (fallback):**
 
 Run inside a workbench docked with `BOT_*` set: the pi scripts exit 2 unless `as-bot` resolves to a bot account with write access to the target repo. Run from the target repo's root; a host repo must be onboarded first (bot access, ruleset, labels) — by hand today; `ralph-onboard.sh`, which `lib.sh`'s error message names, does not exist yet (#54).

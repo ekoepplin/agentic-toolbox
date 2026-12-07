@@ -10,8 +10,11 @@
 # (Docker cache, clones). Built from the built-in `shell` workload plus the
 # ralph mixin (sandbox/ralph/); a mixin change recreates it. Inside it, the
 # base (this repo, for the scripts) and the target are cloned from GitHub
-# and fetched on every run. RALPH_BASE_REF picks the base branch whose
-# scripts run (default: the base's default branch), e.g. to try a PR.
+# and fetched on every run, fetches of a shared clone serialized with flock;
+# each run checks the base scripts out in its own worktree, so runs on
+# different tickets of one repo can run at the same time. RALPH_BASE_REF
+# picks the base branch whose scripts run (default: the base's default
+# branch), e.g. to try a PR.
 #
 # The run is detached inside the sandbox: if this script, its terminal or
 # the Mac goes away, the run continues; calling it again for the same ticket
@@ -75,23 +78,34 @@ fi
 # The run itself: clone or fetch the base and the target inside the sandbox,
 # then refine and run the loop from the target's root. The base checkout
 # follows its default branch (or RALPH_BASE_REF), so the scripts are the
-# merged ones.
+# merged ones. Each run checks the base scripts out in its own worktree
+# (~/runs/<key>.base, removed afterwards) and fetches of a shared clone are
+# serialized with flock, so runs on different tickets of one repo can run at
+# the same time.
 # shellcheck disable=SC2016  # expanded inside the sandbox
 run='
 set -euo pipefail
 sync() {
   local dir="$HOME/repos/${1//\//-}"
-  if [[ -d "$dir/.git" ]]; then git -C "$dir" fetch -q origin
-  else git clone -q "https://github.com/$1.git" "$dir"; fi
+  mkdir -p "$HOME/repos"
+  (
+    flock 9
+    if [[ -d "$dir/.git" ]]; then git -C "$dir" fetch -q origin
+    else git clone -q "https://github.com/$1.git" "$dir"; fi
+  ) 9>"$dir.lock" >&2
   printf %s "$dir"
 }
 base="$(sync "$1")"
-git -C "$base" checkout -q --detach "origin/$4"
+wt="$HOME/runs/${1//\//-}-$3.base"
+git -C "$base" worktree remove --force "$wt" 2>/dev/null || true
+git -C "$base" worktree prune
+git -C "$base" worktree add -q --detach "$wt" "origin/$4"
+trap "git -C \"$base\" worktree remove --force \"$wt\"" EXIT
 target="$(sync "$2")"
 cd "$target"
 issue="$3"; shift 4
-"$base/agentic-workflow/ralph/refine.sh" "$issue" || exit $?
-exec "$base/agentic-workflow/ralph/pi-afk.sh" "$issue" "$@"
+"$wt/agentic-workflow/ralph/refine.sh" "$issue" || exit $?
+"$wt/agentic-workflow/ralph/pi-afk.sh" "$issue" "$@"
 '
 
 # The run is detached inside the sandbox (setsid + nohup, log under
