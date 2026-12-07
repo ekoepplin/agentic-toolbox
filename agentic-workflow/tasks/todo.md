@@ -1,19 +1,19 @@
 # Handoff: work spec #77 without the owner (state 2026-12-07)
 
-## Retro (2026-12-07, later — quota exhausted) — the owner reads this and `gh issue list --label needs-triage`
+## Retro (2026-12-07, end of shift) — the owner reads this and `gh issue list --label needs-triage`
 
-- Merged today: #109 (PR #118), #119 (PR #126), #110 (PR #128). #112 and #113 not started.
-- **Blocker: the Opus subscription quota is exhausted.** Every refine since 13:57 got
-  `429 rate_limit_error`; every ticket needs Opus (refine), so sandbox runs stop until it
-  resets. Raw api.anthropic.com answers, so it is quota, not the tunnel.
-- #131 (refine counts a transport failure as a plan rejection and burns 3 attempts in
-  seconds) is now blocking in practice: fix it (or back-off) first, then repeat #112/#113.
-- Review findings from PR #128: #129 (128 KiB prompt limit), #130 (verdict parser vs
-  Markdown). Inbox: #122, #129, #130, #131. Leaks still open: refine and review sessions
-  under `~/.pi/agent/sessions` are readable by qwen (hidden checks already use --no-session).
-
-Next when the quota resets, in order: #112 (docs, blocked by #130 in practice), then #86/#85
-close-out + retro, #113 with #131, #114, then #94, #98, #96, #99, #95, #108.
+- Merged today: #109, #119, #110, #113, #114 (PRs #118, #126, #128, #136, #139). #112 still
+  waiting on Opus quota / #131.
+- #114's hidden-check red was real (AC3: inherit parent's blockers unconditionally); qwen
+  self-fixed it in iteration 2 — the mechanism caught a spec misread, not a false alarm.
+  Earlier guess of "false alarm" was wrong.
+- Quota 429s still limit Opus use; #131 (transport failure = plan rejection, no back-off) is
+  the fix. Sessions leak: refine and review `pi -a` runs write session files readable by qwen
+  (hidden checks already `--no-session`).
+- Inbox: #122 (e2e hides pi's stderr), #129 (128 KiB prompt limit), #130 (verdict parser vs
+  Markdown), #131 (429 back-off / infra error).
+- Next when quota allows: #112 docs, then #86/#85 close-out + retro, then #94, #98, #96, #99,
+  #95, #108.
 
 Open owner decisions: none.
 
