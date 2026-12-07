@@ -1,6 +1,8 @@
 # Lessons Learned
 
-Append-only. Most recent at top.
+Agent-behaviour rules from the owner's corrections (CLAUDE.md §6). Append new entries at the
+bottom; only a retro prunes (MATT-WORKFLOW §6). Problems and friction go to `needs-triage` issues,
+not here.
 
 ---
 

@@ -158,7 +158,20 @@ Backends map to pi providers: `vllm` → `vllm-hpzgx/<model>` (default `qwen`), 
 
 After a build, especially one that went sideways, run `/retro` in the same session (or point it at the ralph session log). It suggests changes to the agent's **environment**, not the code: mechanical mistakes become deterministic checks (e.g. in `scripts/check.sh` or a Verify block), judgement calls become coding standards, missing pointers go into `CLAUDE.md` / `ralph/prompt*.md`.
 
-**Status 2026-12-07:** `/retro` is not in the pinned skill set (`mattpocock-skills = fe3b143`); upstream has only a branch `stub/retro-skill`. Until it ships, a retro is a manual Opus pass over `agentic-workflow/tasks/lessons.md`, the decision log in `docs/harnesses/sandbox.md` and the `needs-triage` issues.
+**Status 2026-12-07:** `/retro` is not in the pinned skill set (`mattpocock-skills = fe3b143`). Upstream has only a non-functional idea dump on the branch `stub/retro-skill`. Until it ships, Opus runs the stand-in below (register row D10). It borrows the stub's principles: propose, never apply; turn repeated judgement into checks; prune, not only add; don't promote one session's quirk to a rule.
+
+**When:** after each merged ticket and at the end of a session.
+
+**Inputs** (only what is new since the last Retro block in `agentic-workflow/tasks/todo.md`): `agentic-workflow/tasks/lessons.md`, the decision log in `docs/harnesses/sandbox.md`, the open `needs-triage` issues, and the run logs/review findings of the session.
+
+**Steps:**
+
+1. **Inbox:** every problem seen in the inputs has a `needs-triage` issue. Open the missing ones; merge duplicates (comment, close one).
+2. **Determinism:** a mistake or judgement that recurred (twice, or once with an owner correction) becomes an issue for a check (`scripts/check.sh`, a gate, a Verify line, a preflight), not a new prose rule.
+3. **Prune:** a lesson or note now covered by a check or a doc is removed or shortened; a lesson that belongs to another project moves out. Do it in a PR.
+4. **Summary:** replace the Retro block at the top of `todo.md`: date, at most 5 bullets, each with its issue number, plus the open owner decisions.
+
+**Limits:** confirmed facts go straight into the docs. New rules for `CLAUDE.md` or `ralph/prompt*.md` are proposed as `needs-triage` issues; the owner (or `/triage`) decides. `/triage` then turns accepted issues into `ready-for-agent` tickets.
 
 ## Codebase health — `/improve-codebase-architecture`
 

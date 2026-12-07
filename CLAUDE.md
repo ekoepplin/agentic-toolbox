@@ -134,9 +134,19 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## 6. Self-Improvement Loop
 
-- After ANY correction from the user: append to `agentic-workflow/tasks/lessons.md` with the pattern. Don't ask — just log.
-- Write rules that prevent the same mistake.
-- Review lessons at session start for relevant context.
+One inbox, one summary: the owner reads only the **Retro** block at the top of
+`agentic-workflow/tasks/todo.md` and the open `needs-triage` issues. Everything else feeds them.
+
+- **Problem or friction** (something broke, ran badly, or a gap in a tool/doc/process): open a
+  `needs-triage` issue right away, with the evidence (command, error text, log row). Logs and
+  lessons link the issue number instead of carrying the problem themselves.
+- **Confirmed fact** (how a setup works, a gotcha, a fix): write it into the matching doc right
+  away and get it onto `master`. No issue needed.
+- **Correction of the agent's behaviour** by the user: append to `agentic-workflow/tasks/lessons.md`
+  with the pattern and a rule that prevents it. Don't ask — just log. Read it at session start.
+- **Retro** (MATT-WORKFLOW §6) consolidates the three: after each merged ticket and at the end
+  of a session. It proposes; new rules for `CLAUDE.md` or prompts land as `needs-triage` issues
+  for the owner, never as direct edits.
 
 ## 7. Task Management
 
@@ -151,7 +161,7 @@ Canonical task file paths:
 
 - `agentic-workflow/tasks/todo.md` — task list and success criteria
 - `agentic-workflow/tasks/plan.md` — current implementation plan. Overwrite when a new plan supersedes the previous one. Read before starting any non-trivial task.
-- `agentic-workflow/tasks/lessons.md` — append-only lessons learned
+- `agentic-workflow/tasks/lessons.md` — lessons learned: agent-behaviour rules from user corrections; appended, pruned only by a retro
 
 ## 8. Laconic Replies
 
