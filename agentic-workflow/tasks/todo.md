@@ -1,19 +1,16 @@
 # Handoff: work spec #77 without the owner (state 2026-12-07)
 
-## Retro (2026-12-07, after #119) — the owner reads this and `gh issue list --label needs-triage`
+## Retro (2026-12-07, after #112 attempt) — the owner reads this and `gh issue list --label needs-triage`
 
-- #109 (PR #118) and #119 (PR #126) merged, one qwen iteration each. Hidden checks are now
-  written by Opus only after a green Verify and deleted after the run (approach A, decided by
-  the agent under the owner's delegation; B on the Mac and C root-only file rejected).
-- Review of #126 found a second leak: `pi -p` stores sessions under `~/.pi/agent/sessions`,
-  readable by qwen; fixed with `--no-session` (59ac324), documented in `docs/harnesses/sandbox.md`.
-- Watch: Opus writes hidden checks from the acceptance criteria only, so it guesses interfaces
-  (for #110 it hedged between two call signatures). If a run goes red on a hidden check while
-  the behaviour is right, open an issue (false red); not seen yet.
-- Still in the inbox: #122 (sandbox-e2e hides pi's stderr). Model/colima not starting after a
-  reboot is documented; the loop failing fast is #113.
-- Mechanism: one inbox (`needs-triage`) + this block (CLAUDE.md §6, MATT-WORKFLOW §6, D10);
-  dlt entries removed from `lessons.md`.
+- #109 (PR #118), #119 (PR #126), #110 (PR #128) merged; #112's run died on an Anthropic 429
+  before its plan (#131); the ticket is back to `ready-for-agent`.
+- Hidden checks are written by Opus only after a green Verify and deleted after the run
+  (approach A). A second leak, pi's session files under `~/.pi/agent/sessions`, was fixed for
+  hidden checks (`--no-session`); **refine and review still leave sessions qwen can read**.
+- The Opus review of PR #128 (a real `ralph_review` run, 44 s, all AC pass) confirmed two
+  findings: #129 (prompts over 128 KiB never reach pi), #130 (verdict parser vs Markdown).
+- Inbox: #119 is closed; open `needs-triage`: #122 (e2e hides pi's stderr), #129, #130, #131.
+  Durable ones: #113 (infra errors), #114 (split links), #94, #98, then #96, #99, #95, #108.
 
 Open owner decisions: none.
 
@@ -53,7 +50,7 @@ mean the model is served (container has `restart=no`).
    `$STATE/plan.md` -> #119 (needs-triage, owner question).
 2. [x] #119 hidden checks out of qwen's reach: merged 2026-12-07 (PR #126, approach A).
 3. [ ] #110 Opus review stage (unblocked)
-4. [ ] #112 docs for #109/#119/#110 (blocked by #110); then close #86 and #85
+4. [ ] #112 docs for #109/#119/#110 (2026-12-07 run died on an Anthropic 429 before the plan; #131/#113; repeat the run); then close #86 and #85
    (#85: Opus reviewed and merged instead of the owner; voice start was
    delegated), run `/skill:retro`
 5. [ ] #113 stop with an infra error when the model is unreachable
