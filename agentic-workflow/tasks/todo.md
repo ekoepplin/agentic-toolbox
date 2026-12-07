@@ -14,11 +14,14 @@ First retro with the stand-in process (MATT-WORKFLOW §6, register D10).
 - `lessons.md` now holds only agent-behaviour rules; its header claimed "most recent at top",
   but entries are appended at the bottom (fixed).
 
-Open owner decisions:
-1. #119: is "not shown to qwen" enough for hidden checks, or must they be out of qwen's reach?
-   Decides whether #110 may use them as an anti-gaming signal.
-2. `lessons.md` holds two dlt entries (2026-06-28) from another project: move them there
-   (which repo?) or delete?
+Decided 2026-12-07: hidden checks must be out of qwen's reach (#119 before #110); the dlt
+entries in `lessons.md` are deleted.
+
+Open owner decision:
+1. #119 approach. Recommended A: Opus writes the checks only after qwen's Verify is green,
+   from the acceptance criteria without the diff, runs them and deletes them; drops #109's
+   refine/plan-gate/issue-body parts. Alternatives: B on the Mac (breaks the mountless
+   sandbox), C root-only file in the sandbox (fragile if `agent` has sudo).
 
 GitHub issues are the source of truth; this file only says where to pick up.
 Background: `docs/harnesses/sandbox.md` (decision log, last row 2026-12-06),

@@ -139,31 +139,6 @@ make `check.sh` bash 3.2-compatible so the gate is portable.
 
 ---
 
-## 2026-06-28 — dlt dependency gaps
-
-### dlt GCS + parquet requires three extras, not one
-`dlt[filesystem]` alone is insufficient for GCS parquet writes. Required extras:
-- `dlt[gs]` → installs `gcsfs` (GCS fsspec driver)
-- `dlt[parquet]` → installs `pyarrow` (parquet serialization)
-- `dlt[duckdb]` → installs `duckdb` (local test destination)
-
-**Rule:** always use `dlt[filesystem,duckdb,gs,parquet]` for GCS filesystem pipelines with parquet output.
-
-### `loader_file_format` in `[normalize]` config.toml is ignored by filesystem destination
-Setting `loader_file_format = "parquet"` under `[normalize]` in `config.toml` has no effect on the filesystem destination — it defaults to `jsonl`. **Rule:** pass `loader_file_format="parquet"` explicitly in every `pipeline.run()` call.
-
-### DuckDB pipeline_name and dataset_name must differ
-When `PIPELINE_NAME == SCHEMA_NAME`, DuckDB raises `Binder Error: Ambiguous reference to catalog or schema`. The DuckDB file is named after the pipeline, making catalog = schema. **Rule:** always use distinct names, e.g. `PIPELINE_NAME = "newsapi"`, `SCHEMA_NAME = "newsapi_raw"`.
-
----
-
-## 2026-06-28 — dlt multiple pipes bug
-
-### dlt rejects multiple resource instances with the same name
-Returning `[get_articles(lang, query) for lang, query in QUERIES]` from a `@dlt.source` creates multiple pipes all named `get_articles` — dlt raises `InvalidResourceDataTypeMultiplePipes`. **Rule:** a `@dlt.resource` must be a single pipe. If you need to iterate over parameters (languages, geos, etc.), loop *inside* the resource function and `yield` all rows from one function. Never return a list of calls to the same resource from `@dlt.source`.
-
----
-
 ## 2026-10-17 — workbench voice: image ENV is invisible over SSH
 
 ### Test workbench behavior through SSH, not `docker exec`
