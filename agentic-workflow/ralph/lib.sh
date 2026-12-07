@@ -354,9 +354,11 @@ ralph_review() {
 
 # ralph_review_verdict <file> — prints pass or fail from the last
 # RALPH-REVIEW: line in <file>; prints error and returns 2 when there is none.
+# Markdown emphasis (* _ `) and case around the line and the word are ignored.
 ralph_review_verdict() {
   local v
-  v="$(grep '^RALPH-REVIEW:' "$1" 2>/dev/null | tail -n1 | sed -E 's/^RALPH-REVIEW:[[:space:]]*//; s/[[:space:]]+$//')"
+  v="$(sed -E 's/[*_`]//g; s/^[[:space:]]+//' "$1" 2>/dev/null | grep -i '^RALPH-REVIEW:' | tail -n1 \
+    | sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:].]+$//' | tr '[:upper:]' '[:lower:]')"
   case "$v" in
     pass | fail) echo "$v" ;;
     *) echo error; return 2 ;;
@@ -431,6 +433,17 @@ ralph_model_reachable() {
 # unreachable.
 ralph_conn_error() {
   grep -qE 'Connection error|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch failed' "$1" 2>/dev/null
+}
+
+# ralph_infra_error <stdout> <stderr-file> <pi-exit-code> — 0 when a pi call
+# that gave no verdict line failed as a model call (rate limit, overload,
+# server error, pi non-zero, no output), not as an answer about the work.
+ralph_infra_error() {
+  [[ "$3" -ne 0 ]] && return 0
+  [[ -n "${1//[[:space:]]/}" ]] || return 0
+  grep -qiE '(^|[^0-9])(429|5[0-9][0-9])([^0-9]|$)|rate.?limit|overloaded' "$2" 2>/dev/null && return 0
+  printf '%s\n' "$1" | grep -qE '^[[:space:]]*[45][0-9][0-9][[:space:]]+\{"type":[[:space:]]*"error"' && return 0
+  return 1
 }
 
 # ralph_link_split <parent> <child>... — link refine's split children as /to-tickets does (docs/agents/issue-tracker.md):
