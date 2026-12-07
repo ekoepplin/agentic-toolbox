@@ -1,18 +1,22 @@
 # Handoff: work spec #77 without the owner (state 2026-12-07)
 
-## Retro (2026-12-07, after #112 attempt) — the owner reads this and `gh issue list --label needs-triage`
+## Retro (2026-12-07, later — quota exhausted) — the owner reads this and `gh issue list --label needs-triage`
 
-- #109 (PR #118), #119 (PR #126), #110 (PR #128) merged; #112's run died on an Anthropic 429
-  before its plan (#131); the ticket is back to `ready-for-agent`.
-- Hidden checks are written by Opus only after a green Verify and deleted after the run
-  (approach A). A second leak, pi's session files under `~/.pi/agent/sessions`, was fixed for
-  hidden checks (`--no-session`); **refine and review still leave sessions qwen can read**.
-- The Opus review of PR #128 (a real `ralph_review` run, 44 s, all AC pass) confirmed two
-  findings: #129 (prompts over 128 KiB never reach pi), #130 (verdict parser vs Markdown).
-- Inbox: #119 is closed; open `needs-triage`: #122 (e2e hides pi's stderr), #129, #130, #131.
-  Durable ones: #113 (infra errors), #114 (split links), #94, #98, then #96, #99, #95, #108.
+- Merged today: #109 (PR #118), #119 (PR #126), #110 (PR #128). #112 and #113 not started.
+- **Blocker: the Opus subscription quota is exhausted.** Every refine since 13:57 got
+  `429 rate_limit_error`; every ticket needs Opus (refine), so sandbox runs stop until it
+  resets. Raw api.anthropic.com answers, so it is quota, not the tunnel.
+- #131 (refine counts a transport failure as a plan rejection and burns 3 attempts in
+  seconds) is now blocking in practice: fix it (or back-off) first, then repeat #112/#113.
+- Review findings from PR #128: #129 (128 KiB prompt limit), #130 (verdict parser vs
+  Markdown). Inbox: #122, #129, #130, #131. Leaks still open: refine and review sessions
+  under `~/.pi/agent/sessions` are readable by qwen (hidden checks already use --no-session).
 
-Open owner decisions: none. 429s from Anthropic hit refine on both #112 attempts (raw API answers, so the transport is fine; it is subscription quota). #112 goes after #131 or after the quota resets.
+Next when the quota resets, in order: #112 (docs, blocked by #130 in practice), then #86/#85
+close-out + retro, #113 with #131, #114, then #94, #98, #96, #99, #95, #108.
+
+Open owner decisions: none.
+
 GitHub issues are the source of truth; this file only says where to pick up.
 Background: `docs/harnesses/sandbox.md` (decision log),
 `agentic-workflow/UPSTREAM-DEVIATIONS.md`, spec #77.
