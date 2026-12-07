@@ -12,7 +12,7 @@
 #       output commented, or the Opus review (/skill:code-review) still fail
 #       after 2 review rounds (a red hidden check counts as a fail): the last
 #       review commented, ready-for-human · 2 refused (no plan, stale plan,
-#       bad args) · 3 green without any commit (the plan's checks don't fail
+#       bad args) or model unreachable (no labels touched) · 3 green without any commit (the plan's checks don't fail
 #       on base) · 4 the re-refine split the ticket into child tickets
 #       · 5 hidden checks unavailable: Opus gave no valid section; or review
 #       error (pi failed, no RALPH-REVIEW line); nothing pushed
@@ -41,6 +41,18 @@ case "$BACKEND" in
   anthropic | vllm | llamacpp) ;;
   *) echo "error: --backend must be one of: anthropic, vllm, llamacpp (got '$BACKEND')" >&2; usage ;;
 esac
+
+# Precheck before the first iteration: anthropic is built in (no precheck);
+# vllm/llamacpp go through the HP-ZGX providers pi uses.
+case "$BACKEND" in
+  vllm) PROVIDER=vllm-hpzgx ;;
+  llamacpp) PROVIDER=llamacpp-hpzgx ;;
+  *) PROVIDER="" ;;
+esac
+if [[ -n "$PROVIDER" ]] && ! ralph_model_reachable "$PROVIDER"; then
+  echo "ralph-pi: model unreachable ($PROVIDER /models) — stopping; labels and plan untouched" >&2
+  exit 2
+fi
 
 ralph_target
 ralph_require_bot
@@ -78,7 +90,12 @@ for ((round = 1; round <= 2; round++)); do
   for ((i = 1; i <= MAX; i++)); do
     echo "=== iter $i/$MAX on #$ISSUE ===" >&2
     rc=0
-    (cd "$WT" && RALPH_FEEDBACK="$STATE/feedback.md" "$RALPH_DIR/pi-once.sh" "$ISSUE" "$@") || rc=$?
+    (cd "$WT" && RALPH_FEEDBACK="$STATE/feedback.md" "$RALPH_DIR/pi-once.sh" "$ISSUE" "$@" 2>"$STATE/pi.err") || rc=$?
+    cat "$STATE/pi.err" >&2
+    if [[ $rc -ne 0 ]] && ralph_conn_error "$STATE/pi.err"; then
+      echo "ralph-pi: model unreachable (pi connection error) — stopping; no re-refine, labels untouched" >&2
+      exit 2
+    fi
     # 2 = pi-once refused (plan, bot identity): nothing ran, so stop here.
     [[ $rc -ne 2 ]] || exit 2
     [[ $rc -eq 0 ]] || echo "ralph-pi: pi exited $rc; verifying anyway" >&2
@@ -158,6 +175,7 @@ for ((round = 1; round <= 2; round++)); do
   echo "ralph-pi: Verify or scope red after $MAX iters on #$ISSUE — Opus re-refines it once" >&2
   ralph_gh issue comment "$ISSUE" --repo "$REPO" --body "$(printf 'ralph-pi: Verify or scope gate still red after %s iterations on `%s` (%s) — re-refining once.\n\nLast Verify output:\n\n```\n%s\n```\n' "$MAX" "$BRANCH" "$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")" "$(tail -c 6000 "$STATE/verify.log")")" >/dev/null
   rrc=0; (cd "$PROJECT_ROOT" && "$RALPH_DIR/refine.sh" "$ISSUE") || rrc=$?
+  [[ $rrc -ne 2 ]] || exit 2
   [[ $rrc -eq 0 ]] || exit 1
   body="$(ralph_issue_body "$ISSUE")"
   if ! grep -q '^## Execution plan[[:space:]]*$' <<<"$body"; then

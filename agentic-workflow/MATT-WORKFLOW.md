@@ -138,7 +138,7 @@ agentic-workflow/ralph/pi-afk.sh <issue-number> [max-iters] [--backend NAME] [--
 agentic-workflow/ralph/pi-once.sh <issue-number> [--backend NAME] [--model NAME]
 ```
 
-`refine.sh` exits `0` when the plan is stamped (or the ticket was split into child tickets because the plan exceeds 6 files / 60 lines) and `1` when the ticket went to the owner (`ready-for-human`: gates still red after 2 re-refines, a Verify gate that only runs on the Mac, or Opus routed it there).
+`refine.sh` exits `0` when the plan is stamped (or the ticket was split into child tickets because the plan exceeds 6 files / 60 lines), `1` when the ticket went to the owner (`ready-for-human`: gates still red after 2 re-refines, a Verify gate that only runs on the Mac, or Opus routed it there), and `2` when the model is unreachable (nothing changed).
 
 `pi-afk.sh` refuses (exit 2) an unstamped, edited or stale plan, then loops: qwen commits in its own worktree `~/.cache/ralph/<owner>-<repo>/issue-<N>` on branch `ralph/issue-<N>` (override the location with `RALPH_WORKTREES`); after each iteration the harness runs the Verify commands in a clean checkout of the branch plus a scope gate (only planned files changed). Red output feeds the next iteration.
 
@@ -146,7 +146,7 @@ agentic-workflow/ralph/pi-once.sh <issue-number> [--backend NAME] [--model NAME]
 |---|---|
 | `0` | green — branch pushed, PR open, awaiting review |
 | `1` | still red after max iterations, one Opus re-refine (`refine.sh`) and a fresh qwen run — issue labelled `ready-for-human`, last Verify output commented (also when the re-refine hands the ticket to the owner) |
-| `2` | refused (no/edited/stale plan, no bot identity, bad flags) |
+| `2` | refused (no/edited/stale plan, no bot identity, bad flags) or model unreachable (pi connection error, or the qwen `/models` precheck failed; labels and plan untouched) |
 | `3` | green without any commit — the plan's Verify does not fail on the base; re-refine |
 | `4` re-refine split | the re-refine split the ticket into child tickets, commented on the parent — run the children |
 

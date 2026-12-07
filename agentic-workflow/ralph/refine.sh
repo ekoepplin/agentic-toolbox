@@ -11,7 +11,7 @@
 # Run it from the root of the target repo, like pi-afk.sh.
 #
 # Exit: 0 plan stamped, or ticket split into child tickets
-#       1 handed to the owner (ready-for-human) · 2 bad args / no access
+#       1 handed to the owner (ready-for-human) · 2 bad args / no access / model unreachable
 #
 # See docs/harnesses/pi-agent-harness/ralph-on-pi.md -> Refine.
 set -euo pipefail
@@ -36,11 +36,12 @@ done
 REREFINES=2          # re-refines after the first attempt
 MAX_FILES=6          # plan size limit: files in the files block ...
 MAX_LINES=60         # ... and non-blank lines in Execution plan + Verify
+COMMENTS="${RALPH_REFINE_COMMENTS:-10}" # newest issue comments the ticket gets
 
 ralph_target
 AS_BOT="$RALPH_ROOT/.devcontainer/as-bot.sh"
 LOG="$(mktemp "${TMPDIR:-/tmp}/ralph-refine.XXXXXX")"
-trap 'rm -f "$LOG"' EXIT
+trap 'rm -f "$LOG" "$LOG.err"' EXIT
 
 # A Verify command whose gate only works on the Mac (docs/harnesses/dock-e2e.md,
 # "Running the gates inside a workbench"): make image / probe / probe-dock /
@@ -152,8 +153,11 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
   base="$(git -C "$PROJECT_ROOT" rev-parse "origin/$DEFAULT_BRANCH")"
   echo "=== refine #$ISSUE attempt $attempt/$((REREFINES + 1)) (base ${base:0:7}) ===" >&2
 
-  ticket="$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json number,title,body,labels,comments \
-    --jq '"# Issue #\(.number): \(.title)\nLabels: \(.labels | map(.name) | join(", "))\n\n\(.body)\n\n# Comments\n\n\(.comments | map("## \(.author.login) (\(.createdAt))\n\n\(.body)") | join("\n\n"))"')"
+  comments="$(ralph_issue_comments "$ISSUE" "$COMMENTS" 2>/dev/null)" || comments="(comments could not be read)"
+  ticket="$(printf '# Issue #%s: %s\nLabels: %s\n\n%s\n\n# Comments (last %s)\n\n%s' \
+    "$ISSUE" "$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json title --jq .title)" \
+    "$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '.labels | map(.name) | join(", ")')" \
+    "$(ralph_issue_body "$ISSUE")" "$COMMENTS" "$comments")"
   mission="$(printf 'MISSION: refine issue #%s of %s against base %s (origin/%s). Size limit: %s files, %s plan lines.\n\n%s\n\n%s' \
     "$ISSUE" "$REPO" "$base" "$DEFAULT_BRANCH" "$MAX_FILES" "$MAX_LINES" "$ticket" "$(cat "$RALPH_DIR/prompt-refine.md")")"
   if [[ -s "$LOG" ]]; then
@@ -162,8 +166,14 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
 
   # Opus runs in pi (the owner's Anthropic subscription, also in a sandbox);
   # it reads code and edits the issue through gh, so no edit/write tools.
+  prc=0
   out="$("$AS_BOT" pi -a -p --model "$MODEL" --name "refine #$ISSUE" \
-      --tools read,bash,grep,find,ls "$mission")" || true
+      --tools read,bash,grep,find,ls "$mission" 2>"$LOG.err")" || prc=$?
+  cat "$LOG.err" >&2
+  if [[ $prc -ne 0 ]] && ralph_conn_error "$LOG.err"; then
+    echo "refine: #$ISSUE: model unreachable — stopping; nothing changed" >&2
+    exit 2
+  fi
   printf '%s\n' "$out" >&2
   verdict="$(printf '%s\n' "$out" | grep '^RALPH-REFINE: ' | tail -n1 || true)"
   : > "$LOG"
