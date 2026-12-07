@@ -158,6 +158,8 @@ Backends map to pi providers: `vllm` → `vllm-hpzgx/<model>` (default `qwen`), 
 
 After a build, especially one that went sideways, run `/retro` in the same session (or point it at the ralph session log). It suggests changes to the agent's **environment**, not the code: mechanical mistakes become deterministic checks (e.g. in `scripts/check.sh` or a Verify block), judgement calls become coding standards, missing pointers go into `CLAUDE.md` / `ralph/prompt*.md`.
 
+**Status 2026-12-07:** `/retro` is not in the pinned skill set (`mattpocock-skills = fe3b143`); upstream has only a branch `stub/retro-skill`. Until it ships, a retro is a manual Opus pass over `agentic-workflow/tasks/lessons.md`, the decision log in `docs/harnesses/sandbox.md` and the `needs-triage` issues.
+
 ## Codebase health — `/improve-codebase-architecture`
 
 Not tied to a slice: run it whenever there is a spare moment. It surveys for deepening opportunities (shallow modules, tight coupling); picking one is a new idea that enters the main flow at step 1. `/codebase-design` is the bench for designing the chosen module.
