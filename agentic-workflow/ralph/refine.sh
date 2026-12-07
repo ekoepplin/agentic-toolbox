@@ -100,6 +100,18 @@ EOF
     fail "oversized: $n files (limit $MAX_FILES), $lines plan lines (limit $MAX_LINES) — split the ticket into child tickets instead of planning it"
   fi
 
+  local re_htag='#[[:space:]]*(AC[0-9]+[[:space:],]*)+$'
+  n="$(ralph_hidden_cmds "$body" | wc -l | tr -d ' ')"
+  if [[ "$n" -lt 1 || "$n" -gt 3 ]]; then
+    fail "'## Hidden checks' must hold 1-3 commands (found $n)"
+  fi
+  while IFS= read -r cmd; do
+    [[ -n "$cmd" ]] || continue
+    [[ "$cmd" =~ $re_htag ]] || fail "a hidden check has no '# AC<n>' tag"
+  done <<EOF
+$(ralph_hidden_cmds "$body")
+EOF
+
   criteria="$(printf '%s\n' "$body" | awk '
     /^## / { in_ac = ($0 ~ /^## Acceptance criteria[[:space:]]*$/); next }
     in_ac && /^[[:space:]]*[-*] \[[ xX]\]/ { sub(/^[[:space:]]*[-*] \[[ xX]\][[:space:]]*/, ""); print }')"

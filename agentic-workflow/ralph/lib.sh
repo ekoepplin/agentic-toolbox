@@ -83,6 +83,7 @@ ralph_mission() {
     --jq '"# Issue #\(.number): \(.title)\nState: \(.state)\nLabels: \(.labels | map(.name) | join(", "))\n\n\(.body)"') \
     || return 1
   commits=$(git log -n 5 --format='%h %ad %s' --date=short) || return 1
+  issue="$(printf '%s\n' "$issue" | ralph_strip_hidden)"
   printf 'MISSION: deliver issue #%s of %s. Its project instructions are the CLAUDE.md / AGENTS.md at the repo root, plus its glossary and docs/adr/ when they exist. Do NOT switch to other issues even if you see references to them.\n\n%s\n\nRecent commits:\n%s\n\n%s' \
     "$1" "$REPO" "$issue" "$commits" "$(cat "$2")"
 }
@@ -100,11 +101,17 @@ ralph_mission() {
 #   ```
 #   one shell command per line; every one must exit 0
 #   ```
+#   ## Hidden checks
+#   ```
+#   1–3 commands, one per line, each ending in `# AC<n>`; refine writes it,
+#   qwen never sees it (ralph_mission strips it), the loop runs it after a
+#   green Verify
+#   ```
 #   <!-- ralph:plan base=<sha> hash=<sha256> -->
 #
-# hash: sha256 of the two sections, headings included, with marker lines,
-# blank lines and trailing whitespace dropped (so edits elsewhere in the body
-# don't count). base: origin/master when the plan was stamped. plan-stamp.sh
+# hash: sha256 of the sections (Hidden checks included), headings included,
+# with marker lines, blank lines and trailing whitespace dropped (so edits
+# elsewhere in the body don't count). base: origin/master when the plan was stamped. plan-stamp.sh
 # writes the marker; nothing else should. The loop runs Verify itself and gates
 # the diff against the files block — qwen's claim of done is never trusted.
 # See docs/harnesses/pi-agent-harness/ralph-on-pi.md.
@@ -124,6 +131,22 @@ ralph_verify_cmds() {
   '
 }
 
+# ralph_hidden_cmds <body> — the commands in the first fenced block under
+# `## Hidden checks`, one per line; blank lines and `#` comments are dropped.
+ralph_hidden_cmds() {
+  printf '%s\n' "$1" | awk '
+    /^## / { in_hidden = ($0 ~ /^## Hidden checks[[:space:]]*$/); next }
+    in_hidden && /^```/ { if (fence) exit; fence = 1; next }
+    fence && $0 !~ /^[[:space:]]*(#|$)/ { print }
+  '
+}
+
+# ralph_strip_hidden — stdin→stdout filter: drops the `## Hidden checks`
+# section (up to the next `## ` heading or EOF); everything else passes.
+ralph_strip_hidden() {
+  awk '/^## / { skip = ($0 ~ /^## Hidden checks[[:space:]]*$/) } !skip'
+}
+
 # ralph_plan_files <body> — the paths in the first ```files block of the
 # `## Execution plan` section, one per line (a trailing " (new)" is dropped).
 ralph_plan_files() {
@@ -141,7 +164,7 @@ ralph_plan_files() {
 # ralph_plan_hash <body> — the plan hash (see the format above).
 ralph_plan_hash() {
   printf '%s\n' "$1" | awk '
-    /^## / { keep = ($0 ~ /^## (Execution plan|Verify)[[:space:]]*$/) }
+    /^## / { keep = ($0 ~ /^## (Execution plan|Verify|Hidden checks)[[:space:]]*$/) }
     keep && $0 !~ /^<!-- ralph:plan / { sub(/[[:space:]]+$/, ""); if ($0 != "") print }
   ' | python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
 }
@@ -239,6 +262,33 @@ ralph_verify() {
       printf '[ok]\n' >> "$3"
     else
       printf '[FAILED: exit %s]\n' "$?" >> "$3"
+      rc=1
+    fi
+  done <<EOF
+$cmds
+EOF
+  git -C "$PROJECT_ROOT" worktree remove --force "$wt"
+  return "$rc"
+}
+
+# ralph_hidden_checks <body> <ref> <log> — runs the plan's hidden checks in a
+# clean, detached worktree at <ref>, like ralph_verify. Writes only
+# "hidden check for AC<n>: ok|FAILED" lines to <log> — never the command or
+# its output, so a red check names the failing criterion, not how to pass it.
+# Returns 1 if any check is red; a body without hidden checks returns 0.
+ralph_hidden_checks() {
+  local cmds wt cmd ac rc=0
+  cmds="$(ralph_hidden_cmds "$1")"
+  wt="$(mktemp -d "${TMPDIR:-/tmp}/ralph-hidden.XXXXXX")"
+  git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 2; }
+  : > "$3"
+  while IFS= read -r cmd; do
+    [[ -n "$cmd" ]] || continue
+    ac="$(printf '%s\n' "${cmd##*#}" | grep -oE 'AC[0-9]+' | tr '\n' ' ' | sed 's/ $//')"
+    if (cd "$wt" && bash -c "$cmd" < /dev/null) > /dev/null 2>&1; then
+      printf 'hidden check for %s: ok\n' "$ac" >> "$3"
+    else
+      printf 'hidden check for %s: FAILED\n' "$ac" >> "$3"
       rc=1
     fi
   done <<EOF

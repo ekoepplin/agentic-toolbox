@@ -89,6 +89,15 @@ for ((round = 1; round <= 2; round++)); do
         echo "ralph-pi: green without any commit — the plan's Verify does not fail on base; re-refine #$ISSUE" >&2
         exit 3
       fi
+      if ! ralph_hidden_checks "$PLAN_BODY" "$BRANCH" "$STATE/hidden.log"; then
+        echo "ralph-pi: hidden checks red after iter $i" >&2
+        {
+          printf 'Verify is green on your last commit (%s), but the hidden checks failed for:\n\n' "$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")"
+          grep FAILED "$STATE/hidden.log"
+          printf '\nRe-read those acceptance criteria and implement the behaviour they ask for, not only what Verify checks.\n'
+        } > "$STATE/feedback.md"
+        continue
+      fi
       "$AS_BOT" git -C "$WT" push -q -u origin "$BRANCH"
       pr="$(ralph_gh pr list --repo "$REPO" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')"
       if [[ -z "$pr" ]]; then
