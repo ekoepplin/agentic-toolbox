@@ -321,6 +321,35 @@ $(ralph_hidden_cmds "$(cat "$3")")
 EOF
 }
 
+# ralph_review <issue> <ref> <verify-log> <out> — Opus reviews the branch
+# before any PR: read-only pi (read,grep,find,ls — no edit, write, bash) in a
+# clean, detached worktree at <ref>. The prompt is /skill:code-review, the
+# ticket, the Verify log, the diff against origin/<default> and the verdict
+# format instruction — nothing else. The reply goes to <out>; returns 2 when
+# pi fails.
+ralph_review() {
+  local ticket diff wt rc=0
+  ticket="$(ralph_issue_body "$1")" || return 2
+  diff="$(git -C "$PROJECT_ROOT" diff "origin/$DEFAULT_BRANCH...$2")" || return 2
+  wt="$(mktemp -d "${TMPDIR:-/tmp}/ralph-review.XXXXXX")"
+  git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 2; }
+  (cd "$wt" && "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --model "${RALPH_REVIEW_MODEL:-anthropic/claude-opus-5-5}" \
+    --tools read,grep,find,ls "$(printf '/skill:code-review\n\n# TICKET\n\n%s\n\n# VERIFY LOG\n\n%s\n\n# DIFF\n\n%s\n\n# VERDICT\n\nEnd with one line per acceptance criterion, `AC<n>: pass|fail — <evidence>`, then a final line `RALPH-REVIEW: pass` or `RALPH-REVIEW: fail`.\n' "$ticket" "$(cat "$3")" "$diff")") > "$4" || rc=2
+  git -C "$PROJECT_ROOT" worktree remove --force "$wt"
+  return "$rc"
+}
+
+# ralph_review_verdict <file> — prints pass or fail from the last
+# RALPH-REVIEW: line in <file>; prints error and returns 2 when there is none.
+ralph_review_verdict() {
+  local v
+  v="$(grep '^RALPH-REVIEW:' "$1" 2>/dev/null | tail -n1 | sed -E 's/^RALPH-REVIEW:[[:space:]]*//; s/[[:space:]]+$//')"
+  case "$v" in
+    pass | fail) echo "$v" ;;
+    *) echo error; return 2 ;;
+  esac
+}
+
 # ralph_scope_gate <body> <ref> <log> — fails unless every file the branch
 # changed since its merge-base with origin/<default branch> is in the plan's files
 # block. That includes the scripts a Verify command calls: editing one the
