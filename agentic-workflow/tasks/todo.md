@@ -1,42 +1,50 @@
-# Task: split ralph loop — Opus plans and reviews, pi/qwen executes (#25)
+# Handoff: work spec #77 without the owner (state 2026-12-07)
 
-Design and decisions: `agentic-workflow/tasks/plan.md`. GitHub issues are the
-source of truth; this list mirrors them (state as of 2026-10-27). Tag = the
-issue's triage label (`docs/agents/triage-labels.md`).
+GitHub issues are the source of truth; this file only says where to pick up.
+Background: `docs/harnesses/sandbox.md` (decision log, last row 2026-12-06),
+`agentic-workflow/UPSTREAM-DEVIATIONS.md`, spec #77.
 
-## Ready now (no open blockers)
+## Mode
 
-1. [ ] #31 `ready-for-agent` — Opus refine writes a stamped plan that passes the plan gates
-   → verify: a real ticket gets plan + files + Verify + marker; criterion without red-on-base check rejected; oversized plan split; Mac-only gates routed to ready-for-human
-2. [ ] #35 `ready-for-agent` — escalate stuck tickets (needs-opus after 3 red) and refuse stale plans
-   → verify: forced-red scratch issue ends labelled needs-opus; editing a planned file after stamping makes the loop refuse
-3. [-] #52 `wontfix` — guardrail for every pi session in every workbench
-   → dropped 2026-12-01: guardrail removed (#71); #52, #63, #64 closed, PR #66 closed
-4. [ ] #53 `ready-for-agent` — generic pi prompt for host projects
-   → verify: prompt-pi.md names no repo or base-only facts; base run keeps the same contract
-5. [ ] #54 `ready-for-agent` — `ralph-onboard.sh <host>`: ruleset, labels, bot access, BOT_* in compose
-   → verify: second run changes nothing; bot push/self-merge refused on the host afterwards
-6. [ ] #41 `ready-for-human` — reviewer bot account (needed from #32 on)
-   → verify: second account with write + PAT in pass; can approve and merge a datadidact-bot PR
-7. [ ] #55 `ready-for-human` — bot identity survives workbench recreates
-   → verify: recreating any workbench keeps as-bot = datadidact-bot; token in no repo file
+Owner decision 2026-12-06 (PR #111): the owner is out of the loop. An
+interactive Opus session orchestrates: picks the next unblocked sub-issue of
+#77, runs `agentic-workflow/ralph/sandbox.sh ekoepplin/agentic-toolbox <N>`,
+reviews the PR (`/skill:code-review`, scan for gamed Verify checks as in PR
+#103, behaviour test with a scratch ticket in the sandbox), merges as
+`datadidact-bot` (`gh pr merge <n> --merge --admin --delete-branch`), next.
+Call the owner only when a ticket stays stuck or a decision is not in the spec.
+#108 turns this into a script.
 
-## Blocked
+Start prompt for a new session:
 
-8. [ ] #32 `ready-for-agent` — Opus review: hard gates + bounded redo loop · blocked by #41
-9. [ ] #33 `ready-for-agent` — Opus review: evidence-backed rubric score · blocked by #32
-10. [ ] #34 `ready-for-agent` — golden set of known-bad PRs + replay runner · blocked by #33
-11. [ ] #37 `ready-for-agent` — metrics collector + autonomy ladder state · blocked by #33
-12. [ ] #36 `ready-for-human` — L0 shadow run: five real tickets, owner merges · blocked by #31 #33 #34
-13. [ ] #38 `ready-for-agent` — meta loop: retro → one improvement → keep or revert · blocked by #34 #36 #37
-14. [ ] #56 `ready-for-human` — first host run: CONTEXT.md → GLOSSARY.md in sprungjob via the loop · blocked by #54 #55
+> Read agentic-workflow/tasks/todo.md and continue as the orchestrator for #77.
 
-## Done
+## Blocker right now
 
-- [x] #26 `ready-for-human` — which gates run inside a workbench (document-only)
-- [x] #27 `ready-for-human` — master ruleset + datadidact-bot executor identity
-- [x] #28 `ready-for-agent` — no upstream draft skills in Claude Code / Copilot
-- [x] #39 `ready-for-agent` — no upstream draft skills in pi
-- [x] #29 `ready-for-agent` — qwen ticket ends in a PR gated by harness-run Verify (experiment #42 → PR #48, 10/10)
-- [x] #30 `ready-for-agent` — stamped plans, snapshot, scope gate
-- [x] #51 `ready-for-agent` — loop targets the repo it runs in (host e2e on haus-daten-am-rankrain)
+The HP-ZGX was offline (Tailscale `zgx-12a2` offline, tunnel `com.hp-zgx.tunnel`
+times out), so qwen can't run. Check: `curl -s localhost:8000/v1/models` shows
+`qwen`. Until then nothing can be implemented (Opus never implements).
+
+## Next, in order
+
+1. [ ] #109 hidden checks: plan is stamped (base 29507fc). The first run died on
+   the dead tunnel without writing code; just restart it.
+2. [ ] #110 Opus review stage (blocked by #109)
+3. [ ] #112 docs for #109/#110 (blocked by #110); then close #86 and #85
+   (#85: Opus reviewed and merged instead of the owner; voice start was
+   delegated), run `/skill:retro`
+4. [ ] #113 stop with an infra error when the model is unreachable
+5. [ ] #114 refine links split children (sub-issue + blockers). Until it lands,
+   link split children by hand: `docs/agents/issue-tracker.md`
+6. [ ] #94 TDD, #98 parallel runs, then #96 (after #94), #99 (after #98),
+   #95 (after #86), #108 orchestrator script (after #86, #98, #113, #114)
+
+One run at a time until #98 is merged (Opus subscription throttles parallel
+refines; runs share the base checkout).
+
+## On another Mac
+
+The sandbox and its sbx setup are per machine. On a new Mac, first do the
+one-time setup in `docs/harnesses/sandbox.md` (sbx login, policy, bot token
+secret, Anthropic OAuth login, HP-ZGX tunnel on `localhost:8000`), then
+`make sandbox-e2e` must be green before the first run.
