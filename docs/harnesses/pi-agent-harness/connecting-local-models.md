@@ -38,6 +38,8 @@ start-local-setup            # default --qwen38: SGLang Qwen3.8-27B NVFP4 on :80
 # other backends (all on :8000, one at a time — the shared GPU slot):
 #   --flashnext  vLLM Qwen3.8-Flash-Next 125B-A5B INT4  (served as qwen3.8-flash-next-a5b)
 #   --nvfp4      vLLM Qwen3.6-35B-A3B-NVFP4 + MTP        (served as qwen)
+#   --qwen4      SGLang Qwen4-35B-A3B NVFP4 + DFlash2    (served as qwen; used for the sandbox runs on 2026-12-07)
+#   --flint      Flint NVFP4 GGUF on llama.cpp
 start-local-setup --status   # report only, start nothing
 ```
 
