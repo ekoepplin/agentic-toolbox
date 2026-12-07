@@ -434,16 +434,19 @@ ralph_conn_error() {
 }
 
 # ralph_link_split <parent> <child>... — link refine's split children as /to-tickets does (docs/agents/issue-tracker.md):
-# each child becomes a sub-issue of <parent>; its `Blocked by: #a, #b` line becomes native blocked_by edges; without one it inherits <parent>'s open blockers.
+# each child becomes a sub-issue of <parent>; its `Blocked by: #a, #b` line becomes native blocked_by edges; every child also inherits <parent>'s open blockers.
 ralph_link_split() {
-  local parent="$1" c b blockers inherited
+  local parent="$1" c b own inherited blockers
   shift
   inherited="$(ralph_gh api "repos/$REPO/issues/$parent/dependencies/blocked_by" --jq '.[] | select(.state == "open") | .number')"
   for c in "$@"; do
     ralph_gh api --method POST "repos/$REPO/issues/$parent/sub_issues" \
       -F sub_issue_id="$(ralph_gh api "repos/$REPO/issues/$c" --jq .id)" >/dev/null
-    blockers="$(ralph_issue_body "$c" | grep -m1 '^Blocked by:' | grep -oE '[0-9]+' || true)"
-    [[ -n "$blockers" ]] || blockers="$inherited"
+    # The fallback line is `Blocked by: #a, #b` (docs/agents/issue-tracker.md);
+    # accept the obvious variants too: no colon, `Blocked-by`, case, indent.
+    own="$(ralph_issue_body "$c" | grep -i -m1 -E '^[[:space:]]*blocked[ -]by:?[[:space:]]' | grep -oE '[0-9]+' || true)"
+    # The child's own blockers plus the parent's open ones, deduplicated.
+    blockers="$(printf '%s\n' $own $inherited | awk '!seen[$0]++ && NF')"
     for b in $blockers; do
       ralph_gh api --method POST "repos/$REPO/issues/$c/dependencies/blocked_by" \
         -F issue_id="$(ralph_gh api "repos/$REPO/issues/$b" --jq .id)" >/dev/null

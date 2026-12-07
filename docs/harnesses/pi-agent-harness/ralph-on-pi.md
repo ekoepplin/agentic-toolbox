@@ -232,7 +232,7 @@ comment with the findings and `ready-for-human` (exit 1).
 
 - **Oversized** → the gate asks for a split: Opus creates child tickets (each
   naming `#<N>` as parent) and removes the plan; the script checks both and
-  comments the children on the parent (exit 0) — then `ralph_link_split` (`lib.sh`) makes each child a sub-issue of `#<N>`, turns each child's `Blocked by: #a` line into native blocked_by edges and gives children without one the parent's open blockers.
+  comments the children on the parent (exit 0) — then `ralph_link_split` (`lib.sh`) makes each child a sub-issue of `#<N>`, turns each child's `Blocked by: #a` line into native blocked_by edges and gives every child the parent's open blockers. The split ticket stays open as their parent and closes once all its children are closed — the orchestrator closes it (see MATT-WORKFLOW §5).
 - **Mac-only runtime gate** → a Verify line using `make image`, `make probe`,
   `make probe-dock`, `make dock-e2e`, `make sandbox-e2e`, `docker compose` or
   any `sbx` call (not `make -o image probe`), or a `human` verdict, sends the ticket to the owner
