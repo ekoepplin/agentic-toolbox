@@ -206,3 +206,8 @@ While getting the Mac mini's sandbox setup to green I found several things (coli
 
 ### Decide open points with the recommendation, then push and merge
 I kept ending with "should I…?" for choices where I had already made a recommendation (#119 approach, doc edits). The owner does not review PRs. **Rule:** when something is open and I have a recommendation, record it (issue comment / Retro block), implement it, push and merge (`gh pr merge <n> --merge --admin --delete-branch`). Ask only when there is no clear recommendation or the change is irreversible outside the repo.
+
+## 2026-12-07 — replies too long
+
+### Verdict first, only what is new
+The owner found my status replies too long (tables, mechanism explanations, repeated run output, "shall I" blocks). **Rule:** the global `~/.pi/agent/APPEND_SYSTEM.md` (dotfiles PR #9) now carries the sharpened style; apply its deletion test to every reply.
