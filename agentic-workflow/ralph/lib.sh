@@ -103,9 +103,9 @@ ralph_mission() {
 #   ```
 #   ## Hidden checks
 #   ```
-#   1–3 commands, one per line, each ending in `# AC<n>`; refine writes it,
-#   qwen never sees it (ralph_mission strips it), the loop runs it after a
-#   green Verify
+#   1–3 commands, one per line, each ending in `# AC<n>`; refine no longer
+#   writes it; pi-afk.sh gets fresh ones from Opus (ralph_opus_hidden) after
+#   a green Verify
 #   ```
 #   <!-- ralph:plan base=<sha> hash=<sha256> -->
 #
@@ -296,6 +296,29 @@ $cmds
 EOF
   git -C "$PROJECT_ROOT" worktree remove --force "$wt"
   return "$rc"
+}
+
+# ralph_opus_hidden <body> <base> <out> — asks Opus for fresh hidden checks
+# in a worktree at <base>; the prompt is prompt-hidden.md plus the
+# `## Acceptance criteria` section only — no plan steps, no diff. --no-session:
+# pi would otherwise store the answer under ~/.pi/agent/sessions, where qwen
+# (same user) could read it. Returns 1
+# unless <out> holds one `## Hidden checks` section with 1-3 commands each
+# ending in `# AC<n>`.
+ralph_opus_hidden() {
+  local ac wt n cmd re='#[[:space:]]*(AC[0-9]+[[:space:],]*)+$'
+  ac="$(printf '%s\n' "$1" | awk '/^## / { keep = ($0 ~ /^## Acceptance criteria[[:space:]]*$/) } keep')"
+  wt="$(mktemp -d "${TMPDIR:-/tmp}/ralph-opus-hidden.XXXXXX")"
+  git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 1; }
+  (cd "$wt" && "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --no-session --model "${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" \
+    --tools read,grep,find,ls "$(cat "$RALPH_DIR/prompt-hidden.md")"$'\n\n'"$ac") > "$3" || true
+  git -C "$PROJECT_ROOT" worktree remove --force "$wt"
+  [[ "$(grep -c '^## Hidden checks[[:space:]]*$' "$3")" -eq 1 ]] || return 1
+  n="$(ralph_hidden_cmds "$(cat "$3")" | wc -l | tr -d ' ')"
+  [[ "$n" -ge 1 && "$n" -le 3 ]] || return 1
+  while IFS= read -r cmd; do [[ "$cmd" =~ $re ]] || return 1; done <<EOF
+$(ralph_hidden_cmds "$(cat "$3")")
+EOF
 }
 
 # ralph_scope_gate <body> <ref> <log> — fails unless every file the branch

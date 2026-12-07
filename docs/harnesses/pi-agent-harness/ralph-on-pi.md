@@ -203,6 +203,7 @@ without a GitHub origin the scripts exit 2. A host must be onboarded first
 Exit codes: `0` green + PR open, `1` still red after the re-refine (or refine handed it to the owner) → `ready-for-human`, `2` refused,
 `3` green without a commit (the plan's checks don't fail on base — re-refine).
 `4` re-refine split the ticket into child tickets.
+`5` hidden checks unavailable: after a green Verify Opus writes fresh hidden checks from the acceptance criteria into a temp file (deleted after the run); no valid answer → no push.
 The Claude Code variant (`once.sh` / `afk.sh`) is unchanged.
 `ralph_gh` runs every `gh` call through `as-bot`, because plain `gh` is not
 logged in inside a workbench.
