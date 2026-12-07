@@ -29,9 +29,11 @@ mean the model is served (container has `restart=no`).
 
 ## Next, in order
 
-1. [ ] #109 hidden checks: plan is stamped (base 29507fc). The first run died on
-   the dead tunnel without writing code; just restart it.
-2. [ ] #110 Opus review stage (blocked by #109)
+1. [x] #109 hidden checks: merged 2026-12-07 (PR #118, one qwen iteration).
+   Review finding: qwen can still read the checks via `gh issue view` and
+   `$STATE/plan.md` -> #119 (needs-triage, owner question).
+2. [ ] #110 Opus review stage (unblocked; consider #119 first: it decides
+   whether the review may treat hidden checks as an anti-gaming signal)
 3. [ ] #112 docs for #109/#110 (blocked by #110); then close #86 and #85
    (#85: Opus reviewed and merged instead of the owner; voice start was
    delegated), run `/skill:retro`
