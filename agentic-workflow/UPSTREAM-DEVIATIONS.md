@@ -17,8 +17,9 @@ Pinned upstream: `mattpocock-skills = fe3b143` (update this line on every bump).
 | D7 | Escalation | none (interactive) | red after the last iteration → one Opus re-refine → still red → `ready-for-human`; Opus never implements | Owner rule: qwen implements, Opus thinks and judges | Drop with D1 | #79 |
 | D8 | Where it runs | not specified | Sandbox (sbx microVM, no Mac folder), started by `ralph/sandbox.sh` | Isolation for AFK runs | none needed: environment, not workflow | ADR 0005 |
 | D9 | Run records | none | one JSON line per run (iterations, review rounds, models) | Judge qwen over time | Drop when no longer needed | #95 |
+| D10 | Retro | `/retro` planned, but only a non-functional stub (`stub/retro-skill`), not in the pinned set | Manual Opus stand-in: inbox → determinism → prune → summary in `todo.md`, proposals as `needs-triage` issues | The skill doesn't exist yet; insights were scattered over lessons, logs and issues | Use `/retro` as soon as it ships in a pinned ref | MATT-WORKFLOW §6 |
 
-Not deviations: grill, prototype, spec, tickets, triage, retro and `/improve-codebase-architecture` run as upstream skills, unchanged (MATT-WORKFLOW §1–4, §6).
+Not deviations: grill, prototype, spec, tickets, triage and `/improve-codebase-architecture` run as upstream skills, unchanged (MATT-WORKFLOW §1–4, §6).
 
 ## On every upstream bump (`skills.lock`)
 

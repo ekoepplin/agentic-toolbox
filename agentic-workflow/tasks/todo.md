@@ -1,5 +1,25 @@
 # Handoff: work spec #77 without the owner (state 2026-12-07)
 
+## Retro (2026-12-07) — the owner reads this and `gh issue list --label needs-triage`
+
+First retro with the stand-in process (MATT-WORKFLOW §6, register D10).
+
+- #109 merged (PR #118) in one qwen iteration; review found the hidden checks are hidden from
+  the mission only → #119.
+- The run was blocked for hours because the model container (`restart=no`) and colima don't
+  start after a reboot. The docs now say so (`docs/harnesses/sandbox.md` setup steps 0 and 5);
+  the loop failing fast instead of escalating is #113.
+- `make sandbox-e2e` failed twice with no visible cause, since the pi probes drop stderr → #122.
+- `/retro` doesn't exist upstream yet (only a stub) → stand-in process, D10.
+- `lessons.md` now holds only agent-behaviour rules; its header claimed "most recent at top",
+  but entries are appended at the bottom (fixed).
+
+Open owner decisions:
+1. #119: is "not shown to qwen" enough for hidden checks, or must they be out of qwen's reach?
+   Decides whether #110 may use them as an anti-gaming signal.
+2. `lessons.md` holds two dlt entries (2026-06-28) from another project: move them there
+   (which repo?) or delete?
+
 GitHub issues are the source of truth; this file only says where to pick up.
 Background: `docs/harnesses/sandbox.md` (decision log, last row 2026-12-06),
 `agentic-workflow/UPSTREAM-DEVIATIONS.md`, spec #77.
@@ -11,7 +31,8 @@ interactive Opus session orchestrates: picks the next unblocked sub-issue of
 #77, runs `agentic-workflow/ralph/sandbox.sh ekoepplin/agentic-toolbox <N>`,
 reviews the PR (`/skill:code-review`, scan for gamed Verify checks as in PR
 #103, behaviour test with a scratch ticket in the sandbox), merges as
-`datadidact-bot` (`gh pr merge <n> --merge --admin --delete-branch`), next.
+`datadidact-bot` (`gh pr merge <n> --merge --admin --delete-branch`), runs the
+retro (MATT-WORKFLOW §6: inbox, determinism, prune, Retro block above), next.
 Call the owner only when a ticket stays stuck or a decision is not in the spec.
 #108 turns this into a script.
 
