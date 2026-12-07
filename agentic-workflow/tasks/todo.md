@@ -12,8 +12,7 @@
 - Inbox: #119 is closed; open `needs-triage`: #122 (e2e hides pi's stderr), #129, #130, #131.
   Durable ones: #113 (infra errors), #114 (split links), #94, #98, then #96, #99, #95, #108.
 
-Open owner decisions: none.
-
+Open owner decisions: none. 429s from Anthropic hit refine on both #112 attempts (raw API answers, so the transport is fine; it is subscription quota). #112 goes after #131 or after the quota resets.
 GitHub issues are the source of truth; this file only says where to pick up.
 Background: `docs/harnesses/sandbox.md` (decision log),
 `agentic-workflow/UPSTREAM-DEVIATIONS.md`, spec #77.
