@@ -402,3 +402,20 @@ EOF
   echo "Hit MAX=$max iters on #$issue without closing. Inspect and resume manually."
   exit 1
 }
+
+# ralph_model_reachable <provider> — 0 when the provider's <baseUrl>/models
+# answers, 1 otherwise.
+ralph_model_reachable() {
+  local cfg url key
+  cfg="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/models.json"
+  url="$(jq -r --arg p "$1" '.providers[$p].baseUrl // empty' "$cfg" 2>/dev/null)"
+  [[ -n "$url" ]] || return 1
+  key="$(jq -r --arg p "$1" '.providers[$p].apiKey // empty' "$cfg" 2>/dev/null)"
+  curl -sf -m 15 -o /dev/null -H "Authorization: Bearer $key" "${url%/}/models"
+}
+
+# ralph_conn_error <file> — 0 when pi's stderr in <file> shows the model was
+# unreachable.
+ralph_conn_error() {
+  grep -qE 'Connection error|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch failed' "$1" 2>/dev/null
+}

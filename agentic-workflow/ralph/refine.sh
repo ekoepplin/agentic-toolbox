@@ -11,7 +11,7 @@
 # Run it from the root of the target repo, like pi-afk.sh.
 #
 # Exit: 0 plan stamped, or ticket split into child tickets
-#       1 handed to the owner (ready-for-human) · 2 bad args / no access
+#       1 handed to the owner (ready-for-human) · 2 bad args / no access / model unreachable
 #
 # See docs/harnesses/pi-agent-harness/ralph-on-pi.md -> Refine.
 set -euo pipefail
@@ -40,7 +40,7 @@ MAX_LINES=60         # ... and non-blank lines in Execution plan + Verify
 ralph_target
 AS_BOT="$RALPH_ROOT/.devcontainer/as-bot.sh"
 LOG="$(mktemp "${TMPDIR:-/tmp}/ralph-refine.XXXXXX")"
-trap 'rm -f "$LOG"' EXIT
+trap 'rm -f "$LOG" "$LOG.err"' EXIT
 
 # A Verify command whose gate only works on the Mac (docs/harnesses/dock-e2e.md,
 # "Running the gates inside a workbench"): make image / probe / probe-dock /
@@ -162,8 +162,14 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
 
   # Opus runs in pi (the owner's Anthropic subscription, also in a sandbox);
   # it reads code and edits the issue through gh, so no edit/write tools.
+  prc=0
   out="$("$AS_BOT" pi -a -p --model "$MODEL" --name "refine #$ISSUE" \
-      --tools read,bash,grep,find,ls "$mission")" || true
+      --tools read,bash,grep,find,ls "$mission" 2>"$LOG.err")" || prc=$?
+  cat "$LOG.err" >&2
+  if [[ $prc -ne 0 ]] && ralph_conn_error "$LOG.err"; then
+    echo "refine: #$ISSUE: model unreachable — stopping; nothing changed" >&2
+    exit 2
+  fi
   printf '%s\n' "$out" >&2
   verdict="$(printf '%s\n' "$out" | grep '^RALPH-REFINE: ' | tail -n1 || true)"
   : > "$LOG"
