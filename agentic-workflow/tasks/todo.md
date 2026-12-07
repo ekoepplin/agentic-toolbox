@@ -52,7 +52,7 @@ mean the model is served (container has `restart=no`).
 4. [ ] #112 docs for #109/#119/#110 (2026-12-07 run died on an Anthropic 429 before the plan; #131/#113; repeat the run); then close #86 and #85
    (#85: Opus reviewed and merged instead of the owner; voice start was
    delegated), run `/skill:retro`
-5. [ ] #113 stop with an infra error when the model is unreachable
+5. [ ] #113 stop with an infra error when the model is unreachable (blocked by Opus quota; blocked by #131 in spirit)
 6. [ ] #114 refine links split children (sub-issue + blockers). Until it lands,
    link split children by hand: `docs/agents/issue-tracker.md`
 7. [ ] #94 TDD, #98 parallel runs, then #96 (after #94), #99 (after #98),
