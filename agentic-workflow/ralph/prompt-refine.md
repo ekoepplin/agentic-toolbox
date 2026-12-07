@@ -43,7 +43,7 @@ Rules the harness checks (it rejects the plan otherwise):
 End your reply with exactly one of these lines:
 
 - `RALPH-REFINE: plan` — you wrote the plan into the body.
-- `RALPH-REFINE: split #<a> #<b> …` — the ticket is over the size limit. Create the child tickets with `gh issue create` (each: `## Parent` with `#<N>`, What to build, Acceptance criteria, label `ready-for-agent`), remove any `## Execution plan` / `## Verify` from this ticket's body, and name the children here.
+- `RALPH-REFINE: split #<a> #<b> …` — the ticket is over the size limit. Create the child tickets with `gh issue create` (each: `## Parent` with `#<N>`, What to build, Acceptance criteria, label `ready-for-agent`); create them in dependency order and give each child that builds on a sibling a line `Blocked by: #<a>, #<b>` under its `## Parent` — the harness makes every child a sub-issue of this ticket, turns those lines into native blocked_by edges, and gives children without one this ticket's open blockers, remove any `## Execution plan` / `## Verify` from this ticket's body, and name the children here.
 - `RALPH-REFINE: human <reason>` — qwen cannot do it: its runtime gate is `make image`, `make probe` or `make dock-e2e` (Mac only), a criterion cannot be checked by a command, or the ticket is unclear. Change nothing.
 
 If a `# PREVIOUS ATTEMPT` section follows, the gates rejected your last plan: fix every finding it lists.

@@ -191,6 +191,7 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
           || printf -- '- child #%s does not exist or does not reference #%s as its parent\n' "$c" "$ISSUE" >> "$LOG"
       done
       if [[ ! -s "$LOG" ]]; then
+        ralph_link_split "$ISSUE" $children || echo "refine: linking the children of #$ISSUE failed — link them by hand (docs/agents/issue-tracker.md)" >&2
         ralph_gh issue comment "$ISSUE" --repo "$REPO" --body "refine: over the plan size limit — split into $(printf '#%s ' $children)" >/dev/null
         echo "refine: #$ISSUE split into $(printf '#%s ' $children)" >&2
         exit 0

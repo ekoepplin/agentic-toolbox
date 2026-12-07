@@ -140,6 +140,8 @@ agentic-workflow/ralph/pi-once.sh <issue-number> [--backend NAME] [--model NAME]
 
 `refine.sh` exits `0` when the plan is stamped (or the ticket was split into child tickets because the plan exceeds 6 files / 60 lines), `1` when the ticket went to the owner (`ready-for-human`: gates still red after 2 re-refines, a Verify gate that only runs on the Mac, or Opus routed it there), and `2` when the model is unreachable (nothing changed).
 
+A split ticket stays open as the parent of its children: `refine.sh` links them as sub-issues with native blockers (`ralph_link_split` in `lib.sh`). Neither GitHub nor the harness closes it — the orchestrator closes the split ticket once its last child is closed (`gh issue comment <N>`, then `gh issue close <N>`).
+
 `pi-afk.sh` refuses (exit 2) an unstamped, edited or stale plan, then loops: qwen commits in its own worktree `~/.cache/ralph/<owner>-<repo>/issue-<N>` on branch `ralph/issue-<N>` (override the location with `RALPH_WORKTREES`); after each iteration the harness runs the Verify commands in a clean checkout of the branch plus a scope gate (only planned files changed). Red output feeds the next iteration.
 
 | Exit | Meaning |

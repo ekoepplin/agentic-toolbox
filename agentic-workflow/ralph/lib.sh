@@ -432,3 +432,21 @@ ralph_model_reachable() {
 ralph_conn_error() {
   grep -qE 'Connection error|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch failed' "$1" 2>/dev/null
 }
+
+# ralph_link_split <parent> <child>... — link refine's split children as /to-tickets does (docs/agents/issue-tracker.md):
+# each child becomes a sub-issue of <parent>; its `Blocked by: #a, #b` line becomes native blocked_by edges; without one it inherits <parent>'s open blockers.
+ralph_link_split() {
+  local parent="$1" c b blockers inherited
+  shift
+  inherited="$(ralph_gh api "repos/$REPO/issues/$parent/dependencies/blocked_by" --jq '.[] | select(.state == "open") | .number')"
+  for c in "$@"; do
+    ralph_gh api --method POST "repos/$REPO/issues/$parent/sub_issues" \
+      -F sub_issue_id="$(ralph_gh api "repos/$REPO/issues/$c" --jq .id)" >/dev/null
+    blockers="$(ralph_issue_body "$c" | grep -m1 '^Blocked by:' | grep -oE '[0-9]+' || true)"
+    [[ -n "$blockers" ]] || blockers="$inherited"
+    for b in $blockers; do
+      ralph_gh api --method POST "repos/$REPO/issues/$c/dependencies/blocked_by" \
+        -F issue_id="$(ralph_gh api "repos/$REPO/issues/$b" --jq .id)" >/dev/null
+    done
+  done
+}
