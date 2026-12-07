@@ -383,6 +383,73 @@ ralph_scope_gate() {
   return 1
 }
 
+# ralph_red_green <body> <ref> <log> — red → green gate for new planned
+# tests: a test that passes on base + the test alone proves nothing. For
+# every planned test file (files-block entry marked " (new)" whose path
+# looks like a test), build a detached worktree at the merge-base of
+# origin/<default> and <ref>, copy the test in, and run every Verify
+# command that names it; at least one must fail there. Green at the head
+# stays ralph_verify's job — this gate only checks red. Appends its verdict
+# to <log>; returns 1 when a planned test proves nothing (or no Verify
+# command names it).
+ralph_red_green() {
+  local tests base cmds wt t cmd hit red rc
+  tests="$(printf '%s\n' "$1" | awk '
+    /^## / { in_plan = ($0 ~ /^## Execution plan[[:space:]]*$/); next }
+    in_plan && !fence && /^```files[[:space:]]*$/ { fence = 1; next }
+    fence && /^```/ { exit }
+    fence {
+      sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, "")
+      if ($0 ~ /[[:space:]]\(new\)$/) { sub(/[[:space:]]+\(new\)$/, ""); if ($0 != "" && $0 !~ /^#/) print }
+    }
+  ' | grep -E '(^|/)(tests?|spec)/|(^|/)test[-_][^/]*$|_test\.[^/]*$|\.(test|spec)\.[^/]*$' || true)"
+  if [[ -z "$tests" ]]; then
+    printf 'red-green gate: no new test file planned — skipped\n' >> "$3"
+    return 0
+  fi
+  base="$(git -C "$PROJECT_ROOT" merge-base "origin/$DEFAULT_BRANCH" "$2")" || return 2
+  cmds="$(ralph_verify_cmds "$1")"
+  rc=0
+  while IFS= read -r t; do
+    [[ -n "$t" ]] || continue
+    printf '$ red-green gate: %s must fail on base + test alone\n' "$t" >> "$3"
+    wt="$(mktemp -d "${TMPDIR:-/tmp}/ralph-red-green.XXXXXX")"
+    git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$base" || { rm -rf "$wt"; return 2; }
+    if ! git -C "$wt" checkout -q "$2" -- "$t"; then
+      git -C "$PROJECT_ROOT" worktree remove --force "$wt"
+      return 2
+    fi
+    hit=0; red=0
+    while IFS= read -r cmd; do
+      [[ -n "$cmd" ]] || continue
+      [[ "$cmd" == *"$t"* ]] || continue
+      hit=1
+      printf '$ %s\n' "$cmd" >> "$3"
+      if (cd "$wt" && bash -c "$cmd" < /dev/null) >> "$3" 2>&1; then
+        printf '[ok]\n' >> "$3"
+      else
+        printf '[red: exit %s]\n' "$?" >> "$3"
+        red=1
+      fi
+    done <<EOF
+$cmds
+EOF
+    git -C "$PROJECT_ROOT" worktree remove --force "$wt"
+    if [[ $hit -eq 0 ]]; then
+      printf 'red-green gate: no Verify command names %s\n[FAILED]\n' "$t" >> "$3"
+      rc=1
+    elif [[ $red -eq 0 ]]; then
+      printf 'red-green gate: %s passes without the implementation (base + test alone) — the test proves nothing\n[FAILED]\n' "$t" >> "$3"
+      rc=1
+    else
+      printf '[ok]\n' >> "$3"
+    fi
+  done <<EOF
+$tests
+EOF
+  return "$rc"
+}
+
 # ralph_afk <iteration-script> <issue> [max-iters] [flags...] — runs the
 # iteration script until the issue is CLOSED or max-iters (default 10) is hit.
 ralph_afk() {

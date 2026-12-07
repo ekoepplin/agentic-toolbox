@@ -107,6 +107,7 @@ for ((round = 1; round <= 2; round++)); do
     green=1
     ralph_verify "$PLAN_BODY" "$BRANCH" "$STATE/verify.log" || green=0
     ralph_scope_gate "$PLAN_BODY" "$BRANCH" "$STATE/verify.log" || green=0
+    ralph_red_green "$PLAN_BODY" "$BRANCH" "$STATE/verify.log" || green=0
     if [[ $green -eq 1 ]]; then
       echo "ralph-pi: Verify + scope gate green after iter $i" >&2
       if [[ "$(git -C "$PROJECT_ROOT" rev-list --count "origin/$DEFAULT_BRANCH..$BRANCH")" -eq 0 ]]; then
