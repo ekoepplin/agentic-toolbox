@@ -121,6 +121,19 @@ ralph_issue_body() {
   ralph_gh issue view "$1" --repo "$REPO" --json body --jq .body | tr -d '\r'
 }
 
+# ralph_issue_comments <issue> <n> — the newest n comments of an issue as
+# "## author (date)\n\nbody" blocks, oldest first. Refine caps them: the body
+# grows with every run's comments (bot checks, escalations, re-refine notes)
+# and grows again if refine's own replies are stored (pi -p sessions).
+ralph_issue_comments() {
+  local total from
+  total="$(ralph_gh issue view "$1" --repo "$REPO" --json comments --jq '.comments | length')" || return 1
+  (( total > 0 )) || return 0
+  from=$(( total - $2 + 1 )); (( from > 0 )) || from=1
+  ralph_gh issue view "$1" --repo "$REPO" --json comments \
+    --jq ".comments[$((from - 1)):] | map(\"## \\(.author.login) (\\(.createdAt))\n\\n\\(.body)\") | join(\"\n\n\")"
+}
+
 # ralph_verify_cmds <body> — the commands in the first fenced block under
 # `## Verify`, one per line; blank lines and `#` comments are dropped.
 ralph_verify_cmds() {

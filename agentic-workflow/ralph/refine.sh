@@ -36,6 +36,7 @@ done
 REREFINES=2          # re-refines after the first attempt
 MAX_FILES=6          # plan size limit: files in the files block ...
 MAX_LINES=60         # ... and non-blank lines in Execution plan + Verify
+COMMENTS="${RALPH_REFINE_COMMENTS:-10}" # newest issue comments the ticket gets
 
 ralph_target
 AS_BOT="$RALPH_ROOT/.devcontainer/as-bot.sh"
@@ -152,8 +153,11 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
   base="$(git -C "$PROJECT_ROOT" rev-parse "origin/$DEFAULT_BRANCH")"
   echo "=== refine #$ISSUE attempt $attempt/$((REREFINES + 1)) (base ${base:0:7}) ===" >&2
 
-  ticket="$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json number,title,body,labels,comments \
-    --jq '"# Issue #\(.number): \(.title)\nLabels: \(.labels | map(.name) | join(", "))\n\n\(.body)\n\n# Comments\n\n\(.comments | map("## \(.author.login) (\(.createdAt))\n\n\(.body)") | join("\n\n"))"')"
+  comments="$(ralph_issue_comments "$ISSUE" "$COMMENTS" 2>/dev/null)" || comments="(comments could not be read)"
+  ticket="$(printf '# Issue #%s: %s\nLabels: %s\n\n%s\n\n# Comments (last %s)\n\n%s' \
+    "$ISSUE" "$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json title --jq .title)" \
+    "$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '.labels | map(.name) | join(", ")')" \
+    "$(ralph_issue_body "$ISSUE")" "$COMMENTS" "$comments")"
   mission="$(printf 'MISSION: refine issue #%s of %s against base %s (origin/%s). Size limit: %s files, %s plan lines.\n\n%s\n\n%s' \
     "$ISSUE" "$REPO" "$base" "$DEFAULT_BRANCH" "$MAX_FILES" "$MAX_LINES" "$ticket" "$(cat "$RALPH_DIR/prompt-refine.md")")"
   if [[ -s "$LOG" ]]; then
