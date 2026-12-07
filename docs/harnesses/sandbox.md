@@ -25,11 +25,13 @@ The run is **detached** inside the sandbox (log in `~/runs/<owner>-<repo>-<issue
 
 ## One-time setup (owner)
 
+0. Docker runs in colima: `colima start`. CPU/RAM/disk persist in `~/.colima/default/colima.yaml` (Mac mini: 6 CPU, 10 GB, 60 GB), so no flags are needed. colima does not start after a reboot unless `brew services start colima` is set; when it is down, `sandbox.sh` fails with `Cannot connect to the Docker daemon at unix://~/.colima/default/docker.sock`.
 1. `brew trust docker/tap && brew install docker/tap/sbx`, then `sbx login` (Docker account).
-2. `sbx policy init balanced`: deny by default, plus common development services.
+2. `sbx policy init balanced`: deny by default, plus common development services. Without it, creating a sandbox fails with `global network policy has not been initialized`.
 3. Bot token, resolved from `pass` on demand: `sbx secret set github --command '/opt/homebrew/bin/pass show env/DATADIDACT_BOT_GH_TOKEN'`.
-4. Anthropic subscription: create a sandbox with the ralph mixin interactively (`BUILDX_BUILDER=sbx-kits sbx create --name login shell --kit ./sandbox/ralph`), approve the `anthropic` OAuth credential, then run `/login anthropic` in pi inside it ("Copy code login"). `sbx secret ls` then shows `anthropic (oauth configured)`; the approval is in `~/.config/sbx/credentials.yaml` (domains only, no secret).
-5. Keep the HP-ZGX tunnel up on the Mac's `localhost:8000`.
+4. Anthropic subscription: create a sandbox with the ralph mixin interactively (`BUILDX_BUILDER=sbx-kits sbx create --name login shell --kit ./sandbox/ralph`), approve the `anthropic` OAuth credential, then enter it (`sbx run --name login`) and run `/login anthropic` in pi ("Copy code login"). Approving alone is not enough: the credential stays `(not set)` until the login. `sbx secret ls` then shows `anthropic (oauth configured)`; the approval is in `~/.config/sbx/credentials.yaml` (domains only, no secret).
+5. Keep the HP-ZGX tunnel up on the Mac's `localhost:8000` and the model served: `start-local-setup --qwen4` (from `hp-zgx-workflow`; the default without a flag is qwen38). Check with `start-local-setup --status`. The `sglang-qwen4` container has `restart=no`, so after a ZGX reboot SSH and the tunnel are up but `localhost:8000` answers nothing until the model is started again.
+6. `make sandbox-e2e` must be green before the first run.
 
 Never run `sbx setup` in the owner's shell: it imports `GH_TOKEN`, which the owner's zshrc sets to his own token, not the bot's.
 
@@ -48,6 +50,8 @@ Never run `sbx setup` in the owner's shell: it imports `GH_TOKEN`, which the own
 - sbx builds local kits with the host's buildx. colima's `docker` driver can't export OCI, hence the `sbx-kits` docker-container builder.
 - Local `sbx secret set --oauth` is OpenAI-only. Anthropic OAuth is bound through a kit's credential plus a login inside a sandbox.
 - sbx stops a sandbox 30 s after its last client session disconnects, and that kills every process in it. This happened to the first #79 run. The mixin therefore declares `long-running@1`, and the launcher detaches the run (`setsid nohup`). `make sandbox-e2e` checks that a detached process survives 40 s without a client.
+- A sandbox gets its own resources (default 8 CPU, 8 GiB), separate from the colima VM. On a 16 GB Mac a run plus colima is tight.
+- `make sandbox-e2e` can fail the two `pi -p` probes (qwen: "nothing (timeout?)", Opus: "nothing") right after starting the model or finishing the Anthropic login; a rerun minutes later passed, and the same calls in a fresh sandbox answered in 1–3 s (2026-12-07). The probes drop pi's stderr, so the cause is not visible; rerun before debugging.
 - A new mixin version needs a new sandbox. `sandbox.sh` recreates the sandbox when `sandbox/ralph/` changes.
 
 ## Decision log

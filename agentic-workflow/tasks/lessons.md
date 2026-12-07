@@ -219,3 +219,8 @@ Refine planned #64's Verify around `.devcontainer/scripts/dock.sh` and `probe-do
 ### Ask before pushing to a content repo; say what is live
 I pushed a rewrite of Post 1 to the open PR branch of the public `datadidact-homepage` repo without asking. Production (`main`) was untouched, but the owner thought it was live. **Rule:** for content repos, ask before pushing. When pushing, state explicitly: not production, `main` untouched, and who can see it (public repo, Vercel preview behind login).
 Owner's standing workflow for content: change locally, say "done, read it at <local URL>", push only after the owner has read it and says so.
+
+## 2026-12-07 — insights stayed in chat, docs asked for
+
+### Write new insights to the docs right away, then push master
+While getting the Mac mini's sandbox setup to green I found several things (colima must run, `sbx policy init`, approving the credential is not the login, `start-local-setup --qwen4`, `restart=no` on the model container) and only offered to document them. **Rule:** as soon as a new insight is confirmed, put it into the matching doc (`docs/harnesses/sandbox.md`, `connecting-local-models.md`, `agentic-workflow/tasks/todo.md`) without asking, commit, and push `master`.

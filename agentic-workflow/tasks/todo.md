@@ -19,11 +19,13 @@ Start prompt for a new session:
 
 > Read agentic-workflow/tasks/todo.md and continue as the orchestrator for #77.
 
-## Blocker right now
+## Before a run
 
-The HP-ZGX was offline (Tailscale `zgx-12a2` offline, tunnel `com.hp-zgx.tunnel`
-times out), so qwen can't run. Check: `curl -s localhost:8000/v1/models` shows
-`qwen`. Until then nothing can be implemented (Opus never implements).
+No blocker (2026-12-07): the Mac mini's one-time sbx setup is done and
+`make sandbox-e2e` is green. Before each run check: `colima status`, and
+`start-local-setup --status` shows `port 8000 healthy (model: qwen)`; if not,
+`colima start` / `start-local-setup --qwen4`. SSH to the ZGX being up does not
+mean the model is served (container has `restart=no`).
 
 ## Next, in order
 
