@@ -1,30 +1,38 @@
 #!/bin/bash
-# sandbox.sh — run the pi loop on one named ticket inside a sandbox, from
-# the Mac (issue #84). Opus refines, qwen implements, the harness verifies
-# and opens a PR as the bot; nothing runs on the Mac and no Mac folder is
-# mounted (docs/adr/0005-ralph-runs-in-a-mountless-sandbox.md).
+# sandbox.sh — run the pi loop on one named ticket inside sandboxes, from
+# the Mac (issue #84). Opus refines, qwen implements, the harness verifies,
+# Opus judges, and the bot opens a PR; nothing runs on the Mac and no Mac
+# folder is mounted (docs/adr/0005-ralph-runs-in-a-mountless-sandbox.md).
 #
 #   sandbox.sh <owner/repo> <issue-number> [pi-afk args, e.g. max-iters]
 #
-# One sandbox per target repo, named ralph-<owner>-<repo>, kept between runs
-# (Docker cache, clones). Built from the built-in `shell` workload plus the
-# ralph mixin (sandbox/ralph/); a mixin change recreates it. Inside it, the
-# base (this repo, for the scripts) and the target are cloned from GitHub
-# and fetched on every run, fetches of a shared clone serialized with flock;
-# each run checks the base scripts out in its own worktree, so runs on
-# different tickets of one repo can run at the same time. RALPH_BASE_REF
-# picks the base branch whose scripts run (default: the base's default
-# branch), e.g. to try a PR.
+# Two sandboxes per target repo, kept between runs (Docker cache, clones),
+# both built from the built-in `shell` workload plus the ralph mixin
+# (sandbox/ralph/); a mixin change recreates them (#149):
+#   ralph-<owner>-<repo>         Opus: refine, re-refine, hidden checks, review
+#   ralph-<owner>-<repo>-build   qwen: iterations, Verify and the gates; it
+#                                cannot reach Anthropic (sandbox/build-deny-hosts),
+#                                so qwen cannot call Opus or see the hidden checks
+# A driver on the Mac runs one phase of pi-afk.sh at a time (RALPH_PHASE) and
+# carries the branch (via GitHub), verify.log and the review feedback between
+# them. Inside each sandbox the base (this repo, for the scripts, pinned to one
+# commit per run) and the target are cloned from GitHub and fetched on every
+# phase, fetches of a shared clone serialized with flock, so runs on different
+# tickets of one repo can run at the same time. RALPH_BASE_REF picks the base
+# branch whose scripts run (default: the base's default branch), e.g. to try
+# a PR.
 #
-# The run is detached inside the sandbox: if this script, its terminal or
-# the Mac goes away, the run continues; calling it again for the same ticket
-# follows the running one instead of starting a second.
+# The driver is detached on the Mac (new session, log under
+# ~/.cache/ralph-sandbox/): if this script or its terminal goes away, the run
+# continues; calling it again for the same ticket follows the running one
+# instead of starting a second.
 #
 # Needs sbx set up as for `make sandbox-e2e` (bot token, Anthropic
 # subscription bound, HP-ZGX tunnel up). Never falls back to the Mac.
 #
 # Exit: the loop's code — 0 green + PR (URL on stdout) · 1 handed to the
-# owner · 2 refused or sandbox error · 3 green without a commit.
+# owner · 2 refused or sandbox error · 3 green without a commit · 4 split
+# · 5 hidden checks or review unavailable.
 #
 # Portable to macOS's stock bash 3.2.
 set -euo pipefail
@@ -36,10 +44,46 @@ shift 2
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KIT="$ROOT/sandbox/ralph"
+DENY="$ROOT/sandbox/build-deny-hosts"
 BASE_REPO=ekoepplin/agentic-toolbox
 NAME="ralph-$(printf '%s' "$TARGET" | tr '/A-Z.' '-a-z-')"
+BUILD="$NAME-build"
+SLUG="${TARGET/\//-}"          # pi-afk.sh's per-repo directory name
+KEY="$SLUG-$ISSUE"
+RUNS="$HOME/.cache/ralph-sandbox"
 say() { echo "ralph-sandbox: $*" >&2; }
 die() { say "$*"; exit 2; }
+
+# --- Front end: start the driver detached, or follow the running one. ---
+if [[ "${RALPH_SANDBOX_DRIVER:-}" != 1 ]]; then
+  mkdir -p "$RUNS"
+  if [[ -f "$RUNS/$KEY.pid" ]] && kill -0 "$(cat "$RUNS/$KEY.pid")" 2>/dev/null; then
+    say "$TARGET#$ISSUE is already running — following it (log: $RUNS/$KEY.log)"
+  else
+    rm -f "$RUNS/$KEY.rc"
+    # perl's setsid: macOS has no setsid(1). The driver leaves this session,
+    # so a closed terminal or Ctrl-C here stops only the following.
+    RALPH_SANDBOX_DRIVER=1 nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' \
+      bash "$0" "$TARGET" "$ISSUE" "$@" > "$RUNS/$KEY.log" 2>&1 < /dev/null &
+    echo $! > "$RUNS/$KEY.pid"
+    say "running $TARGET#$ISSUE (detached; log: $RUNS/$KEY.log)"
+  fi
+  pid="$(cat "$RUNS/$KEY.pid")"
+  tail -n +1 -f "$RUNS/$KEY.log" >&2 &
+  tailpid=$!
+  trap 'kill $tailpid 2>/dev/null; exit 130' INT TERM
+  while kill -0 "$pid" 2>/dev/null; do sleep 2; done
+  sleep 1; kill "$tailpid" 2>/dev/null || true
+  rc="$(cat "$RUNS/$KEY.rc" 2>/dev/null || echo 2)"
+  pr="$(grep -oE 'https://github.com/[^ ]+/pull/[0-9]+' "$RUNS/$KEY.log" | tail -n1 || true)"
+  say "done: exit $rc"
+  [[ "$rc" != 0 || -z "$pr" ]] || echo "$pr"
+  exit "$rc"
+fi
+
+# --- Driver (detached). ---
+trap 'echo $? > "$RUNS/$KEY.rc"' EXIT
+PI_ARGS=("$@")
 
 command -v sbx >/dev/null || die "sbx not found (brew install docker/tap/sbx) — not running anything on the Mac"
 # sbx builds local kits with the host's buildx; colima's default driver
@@ -49,39 +93,56 @@ docker buildx inspect sbx-kits >/dev/null 2>&1 \
   || die "cannot create the buildx builder sbx-kits (is Docker running?)"
 export BUILDX_BUILDER=sbx-kits
 
-# The mixin's content hash, recorded inside the sandbox: a changed mixin
-# means a stale sandbox, so it is recreated (it holds only clones and cache).
-kit_hash="$(cat "$KIT"/* | shasum -a 256 | cut -c1-16)"
-status="$(sbx ls 2>/dev/null | awk -v n="$NAME" '$1 == n { print $4 }')" \
-  || die "sbx ls failed — is sbx logged in?"
-if [[ -n "$status" ]]; then
-  have="$(sbx exec "$NAME" cat /home/agent/.ralph-kit 2>/dev/null || true)"
-  if [[ "$have" != "$kit_hash" ]]; then
-    # shellcheck disable=SC2016  # expanded inside the sandbox
-    if sbx exec "$NAME" bash -c 'for p in ~/runs/*.pid; do [ -f "$p" ] && kill -0 "$(cat "$p")" 2>/dev/null && exit 0; done; exit 1' 2>/dev/null; then
-      die "the ralph mixin changed, but a run is still active in $NAME — not recreating it; retry when it is done"
-    fi
-    say "the ralph mixin changed — recreating $NAME"
-    sbx rm -f "$NAME" >/dev/null || die "cannot remove $NAME"
-    status=""
-  elif [[ "$status" != running ]]; then
-    say "started $NAME (was $status)"
-  fi
-fi
-if [[ -z "$status" ]]; then
-  say "creating $NAME (shell + sandbox/ralph, no workspace)"
-  sbx create --no-input --name "$NAME" shell --kit "$KIT" >/dev/null \
-    || die "cannot create $NAME — run 'make sandbox-e2e' to see which part of the setup fails"
-  sbx exec "$NAME" sh -c "echo $kit_hash > /home/agent/.ralph-kit"
-fi
+deny_flags=()
+while IFS= read -r h; do
+  [[ -z "$h" || "$h" == \#* ]] || deny_flags+=(--deny-network "$h")
+done < "$DENY"
+[[ ${#deny_flags[@]} -gt 0 ]] || die "no hosts in $DENY"
 
-# The run itself: clone or fetch the base and the target inside the sandbox,
-# then refine and run the loop from the target's root. The base checkout
-# follows its default branch (or RALPH_BASE_REF), so the scripts are the
-# merged ones. Each run checks the base scripts out in its own worktree
-# (~/runs/<key>.base, removed afterwards) and fetches of a shared clone are
-# serialized with flock, so runs on different tickets of one repo can run at
-# the same time.
+# ensure <sandbox> <content hash> [sbx create flags] — starts the sandbox, or
+# creates it; a stale one (mixin or deny list changed) is recreated unless
+# another run of this target is active on the Mac.
+ensure() {
+  local sb="$1" hash="$2" status have p
+  shift 2
+  status="$(sbx ls 2>/dev/null | awk -v n="$sb" '$1 == n { print $4 }')" \
+    || die "sbx ls failed — is sbx logged in?"
+  if [[ -n "$status" ]]; then
+    have="$(sbx exec "$sb" cat /home/agent/.ralph-kit 2>/dev/null || true)"
+    if [[ "$have" != "$hash" ]]; then
+      for p in "$RUNS/$SLUG"-*.pid; do
+        [[ -f "$p" && "$p" != "$RUNS/$KEY.pid" ]] || continue
+        ! kill -0 "$(cat "$p")" 2>/dev/null \
+          || die "$sb is stale, but another run ($(basename "$p" .pid)) is active — not recreating it; retry when it is done"
+      done
+      say "the ralph mixin or the deny list changed — recreating $sb"
+      sbx rm -f "$sb" >/dev/null || die "cannot remove $sb"
+      status=""
+    elif [[ "$status" != running ]]; then
+      say "started $sb (was $status)"
+    fi
+  fi
+  if [[ -z "$status" ]]; then
+    say "creating $sb (shell + sandbox/ralph, no workspace)"
+    sbx create --no-input --name "$sb" shell --kit "$KIT" "$@" >/dev/null \
+      || die "cannot create $sb — run 'make sandbox-e2e' to see which part of the setup fails"
+    sbx exec "$sb" sh -c "echo $hash > /home/agent/.ralph-kit"
+  fi
+}
+
+kit_hash="$(cat "$KIT"/* | shasum -a 256 | cut -c1-16)"
+build_hash="$(cat "$KIT"/* "$DENY" | shasum -a 256 | cut -c1-16)"
+ensure "$NAME" "$kit_hash"
+ensure "$BUILD" "$build_hash" "${deny_flags[@]}"
+# The boundary this split exists for: refuse to let qwen work where it could
+# reach Opus.
+probe="$(sbx exec "$BUILD" curl -s -m 10 https://api.anthropic.com/v1/models 2>&1 || true)"
+[[ "$probe" == *Blocked* ]] \
+  || die "$BUILD reaches api.anthropic.com — refusing to run qwen there (got: ${probe:0:120})"
+
+# One phase inside a sandbox: sync the base (at the run's commit) and the
+# target, then run it from the target's root. Each phase checks the base out
+# in its own worktree (~/runs/<key>.base, removed afterwards).
 # shellcheck disable=SC2016  # expanded inside the sandbox
 run='
 set -euo pipefail
@@ -96,60 +157,60 @@ sync() {
   printf %s "$dir"
 }
 base="$(sync "$1")"
-wt="$HOME/runs/${1//\//-}-$3.base"
+if [[ "$5" == base ]]; then git -C "$base" rev-parse "origin/$4"; exit; fi
+wt="$HOME/runs/${2//\//-}-$3.base"
+mkdir -p "$HOME/runs"
 git -C "$base" worktree remove --force "$wt" 2>/dev/null || true
 git -C "$base" worktree prune
-git -C "$base" worktree add -q --detach "$wt" "origin/$4"
+git -C "$base" worktree add -q --detach "$wt" "$4"
 trap "git -C \"$base\" worktree remove --force \"$wt\"" EXIT
 target="$(sync "$2")"
 cd "$target"
-issue="$3"; shift 4
-"$wt/agentic-workflow/ralph/refine.sh" "$issue" || exit $?
-"$wt/agentic-workflow/ralph/pi-afk.sh" "$issue" "$@"
-'
-
-# The run is detached inside the sandbox (setsid + nohup, log under
-# ~/runs/), and the mixin's long-running capability keeps the sandbox up
-# without a client. So a closed terminal, a sleeping Mac or Ctrl-C here
-# stops only the following, never the run. A second call for the same
-# ticket while it runs attaches to it instead of starting another.
-# shellcheck disable=SC2016  # expanded inside the sandbox
-start='
-set -euo pipefail
-runs="$HOME/runs"; key="$1"; script="$2"; shift 2
-mkdir -p "$runs"
-if [[ -f "$runs/$key.pid" ]] && kill -0 "$(cat "$runs/$key.pid")" 2>/dev/null; then
-  echo attach; exit 0
-fi
-printf "%s\n" "$script" > "$runs/$key.sh"
-rm -f "$runs/$key.rc"
-RC="$runs/$key.rc" setsid nohup bash -c '\''bash "$0" "$@"; echo $? > "$RC"'\'' "$runs/$key.sh" "$@" \
-  > "$runs/$key.log" 2>&1 < /dev/null &
-echo $! > "$runs/$key.pid"
-echo started'
-# shellcheck disable=SC2016
-follow='
-runs="$HOME/runs"; key="$1"
-tail -n +1 -F --pid="$(cat "$runs/$key.pid")" "$runs/$key.log" 2>/dev/null'
-# shellcheck disable=SC2016
-result='
-runs="$HOME/runs"; key="$1"
-cat "$runs/$key.rc" 2>/dev/null || echo 2
-grep -oE "https://github.com/[^ ]+/pull/[0-9]+" "$runs/$key.log" | tail -n1'
-
-KEY="$(printf '%s' "$TARGET" | tr '/' '-')-$ISSUE"
-mode="$(sbx exec "$NAME" bash -c "$start" ralph "$KEY" "$run" \
-  "$BASE_REPO" "$TARGET" "$ISSUE" "${RALPH_BASE_REF:-HEAD}" "$@")" \
-  || die "cannot start the run in $NAME"
-if [[ "$mode" == attach ]]; then
-  say "$TARGET#$ISSUE is already running in $NAME — following it"
+issue="$3"; phase="$5"; shift 5
+if [[ "$phase" == refine ]]; then
+  "$wt/agentic-workflow/ralph/refine.sh" "$issue"
 else
-  say "running refine + pi-afk on $TARGET#$ISSUE in $NAME (detached; log in $NAME:~/runs/$KEY.log)"
+  RALPH_PHASE="$phase" "$wt/agentic-workflow/ralph/pi-afk.sh" "$issue" "$@"
 fi
-sbx exec "$NAME" bash -c "$follow" ralph "$KEY" >&2 || true
-out="$(sbx exec "$NAME" bash -c "$result" ralph "$KEY")" || die "cannot read the result from $NAME"
-rc="$(printf '%s\n' "$out" | sed -n 1p)"
-pr="$(printf '%s\n' "$out" | sed -n 2p)"
-say "done: exit $rc"
-[[ "$rc" != 0 || -z "$pr" ]] || echo "$pr"
-exit "$rc"
+'
+# phase <sandbox> <phase> [sbx exec flags, e.g. -e K=V] — returns its exit code.
+phase() {
+  local sb="$1" ph="$2"
+  shift 2
+  say "── $ph in $sb"
+  sbx exec "$@" "$sb" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE" "$BASE_SHA" "$ph" \
+    ${PI_ARGS[@]+"${PI_ARGS[@]}"}
+}
+# carry <from> <to> <file> — copies one file of the ticket's state directory
+# (pi-afk.sh's $STATE, the same path in both sandboxes).
+# shellcheck disable=SC2016  # expanded inside the sandbox
+carry() {
+  sbx exec "$1" bash -c 'cat "$HOME/.cache/ralph/$1/issue-$2.state/$3"' _ "$SLUG" "$ISSUE" "$3" \
+    | sbx exec -i "$2" bash -c 'd="$HOME/.cache/ralph/$1/issue-$2.state"; mkdir -p "$d"; cat > "$d/$3"' _ "$SLUG" "$ISSUE" "$3"
+}
+
+BASE_SHA="$(sbx exec "$NAME" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE" "${RALPH_BASE_REF:-HEAD}" base)" \
+  || die "cannot resolve the base scripts' commit (${RALPH_BASE_REF:-HEAD})"
+say "$TARGET#$ISSUE: Opus in $NAME, qwen in $BUILD, base scripts at ${BASE_SHA:0:7}"
+
+rc=0; phase "$NAME" refine || rc=$?
+[[ $rc -eq 0 ]] || exit "$rc"
+round=1; reviews=0; fresh=0; cont=0
+while :; do
+  rc=0
+  phase "$BUILD" build -e "RALPH_ROUND=$round" -e "RALPH_FRESH=$fresh" -e "RALPH_CONTINUE=$cont" || rc=$?
+  if [[ $rc -eq 1 && $round -eq 1 ]]; then
+    rc=0; phase "$NAME" rerefine || rc=$?
+    [[ $rc -eq 0 ]] || exit "$rc"
+    round=2; fresh=1; cont=0
+    continue
+  fi
+  [[ $rc -eq 0 ]] || exit "$rc"
+  carry "$BUILD" "$NAME" verify.log || die "cannot carry verify.log from $BUILD to $NAME"
+  rc=0; phase "$NAME" judge -e "RALPH_REVIEWS=$reviews" || rc=$?
+  [[ $rc -eq 1 ]] || exit "$rc"
+  reviews=$((reviews + 1))
+  [[ $reviews -lt 2 ]] || exit 1
+  carry "$NAME" "$BUILD" feedback.md || die "cannot carry the review feedback from $NAME to $BUILD"
+  fresh=0; cont=1
+done
