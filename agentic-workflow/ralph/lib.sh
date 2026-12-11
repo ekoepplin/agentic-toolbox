@@ -323,8 +323,12 @@ ralph_opus_hidden() {
   ac="$(printf '%s\n' "$1" | awk '/^## / { keep = ($0 ~ /^## Acceptance criteria[[:space:]]*$/) } keep')"
   wt="$(mktemp -d "${TMPDIR:-/tmp}/ralph-opus-hidden.XXXXXX")"
   git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 1; }
-  (cd "$wt" && "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --no-session --model "${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" \
-    --tools read,grep,find,ls "$(cat "$RALPH_DIR/prompt-hidden.md")"$'\n\n'"$ac") > "$3" || true
+  # The prompt goes in on stdin, not as an argument: Linux caps a single
+  # argument at 128 KiB (MAX_ARG_STRLEN), and a ticket can exceed that.
+  # The trailing \n restores the newline $( ) strips off the AC section, so
+  # the ticket text arrives whole; pi trims outer whitespace either way.
+  (cd "$wt" && printf '%s\n\n%s\n' "$(cat "$RALPH_DIR/prompt-hidden.md")" "$ac" \
+    | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --no-session --model "${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" --tools read,grep,find,ls) > "$3" || true
   git -C "$PROJECT_ROOT" worktree remove --force "$wt"
   [[ "$(grep -c '^## Hidden checks[[:space:]]*$' "$3")" -eq 1 ]] || return 1
   n="$(ralph_hidden_cmds "$(cat "$3")" | wc -l | tr -d ' ')"
@@ -346,8 +350,11 @@ ralph_review() {
   diff="$(git -C "$PROJECT_ROOT" diff "origin/$DEFAULT_BRANCH...$2")" || return 2
   wt="$(mktemp -d "${TMPDIR:-/tmp}/ralph-review.XXXXXX")"
   git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 2; }
-  (cd "$wt" && "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --model "${RALPH_REVIEW_MODEL:-anthropic/claude-opus-5-5}" \
-    --tools read,grep,find,ls "$(printf '/skill:code-review\n\n# TICKET\n\n%s\n\n# VERIFY LOG\n\n%s\n\n# DIFF\n\n%s\n\n# VERDICT\n\nEnd with one line per acceptance criterion, `AC<n>: pass|fail — <evidence>`, then a final line `RALPH-REVIEW: pass` or `RALPH-REVIEW: fail`.\n' "$ticket" "$(cat "$3")" "$diff")") > "$4" || rc=2
+  # The prompt goes in on stdin, not as an argument: a large diff can exceed
+  # the 128 KiB single-argument limit (MAX_ARG_STRLEN).
+  (cd "$wt" && printf '/skill:code-review\n\n# TICKET\n\n%s\n\n# VERIFY LOG\n\n%s\n\n# DIFF\n\n%s\n\n# VERDICT\n\nEnd with one line per acceptance criterion, `AC<n>: pass|fail — <evidence>`, then a final line `RALPH-REVIEW: pass` or `RALPH-REVIEW: fail`.\n' \
+      "$ticket" "$(cat "$3")" "$diff" \
+    | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --model "${RALPH_REVIEW_MODEL:-anthropic/claude-opus-5-5}" --tools read,grep,find,ls) > "$4" || rc=2
   git -C "$PROJECT_ROOT" worktree remove --force "$wt"
   return "$rc"
 }
