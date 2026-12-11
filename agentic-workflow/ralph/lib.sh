@@ -325,7 +325,9 @@ ralph_opus_hidden() {
   git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 1; }
   # The prompt goes in on stdin, not as an argument: Linux caps a single
   # argument at 128 KiB (MAX_ARG_STRLEN), and a ticket can exceed that.
-  (cd "$wt" && printf '%s\n\n%s' "$(cat "$RALPH_DIR/prompt-hidden.md")" "$ac" \
+  # The trailing \n restores the newline $( ) strips off the AC section, so
+  # the ticket text arrives whole; pi trims outer whitespace either way.
+  (cd "$wt" && printf '%s\n\n%s\n' "$(cat "$RALPH_DIR/prompt-hidden.md")" "$ac" \
     | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --no-session --model "${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" --tools read,grep,find,ls) > "$3" || true
   git -C "$PROJECT_ROOT" worktree remove --force "$wt"
   [[ "$(grep -c '^## Hidden checks[[:space:]]*$' "$3")" -eq 1 ]] || return 1
