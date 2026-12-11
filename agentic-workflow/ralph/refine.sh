@@ -172,8 +172,10 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
   retry=0
   while :; do
     prc=0
-    out="$("$AS_BOT" pi -a -p --model "$MODEL" --name "refine #$ISSUE" \
-        --tools read,bash,grep,find,ls "$mission" 2>"$LOG.err")" || prc=$?
+    # The mission goes in on stdin, not as an argument: a large ticket can
+    # exceed the 128 KiB single-argument limit (MAX_ARG_STRLEN).
+    out="$(printf '%s' "$mission" | "$AS_BOT" pi -a -p --model "$MODEL" --name "refine #$ISSUE" \
+        --tools read,bash,grep,find,ls 2>"$LOG.err")" || prc=$?
     cat "$LOG.err" >&2
     if [[ $prc -ne 0 ]] && ralph_conn_error "$LOG.err"; then
       echo "refine: #$ISSUE: model unreachable — stopping; nothing changed" >&2

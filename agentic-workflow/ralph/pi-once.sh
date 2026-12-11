@@ -55,4 +55,6 @@ if [[ -s "${RALPH_FEEDBACK:-}" ]]; then
 fi
 
 # as-bot: commit/push/gh as the bot account when BOT_GIT_USER is set.
-"$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --model "$MODEL_PATTERN" --name "ralph #$ISSUE" "$mission"
+# The mission goes in on stdin, not as an argument: a large ticket can exceed
+# the 128 KiB single-argument limit (MAX_ARG_STRLEN).
+printf '%s' "$mission" | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --model "$MODEL_PATTERN" --name "ralph #$ISSUE"
