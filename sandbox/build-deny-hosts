@@ -1,0 +1,11 @@
+# Hosts the build sandbox (ralph-<owner>-<repo>-build) must not reach (#149):
+# qwen runs there, and the sbx proxy injects the owner's Anthropic login into
+# every request to these hosts, whoever sends it. One sbx network pattern per
+# line; read by agentic-workflow/ralph/sandbox.sh and scripts/sandbox-e2e.sh.
+anthropic.com
+*.anthropic.com
+claude.ai
+*.claude.ai
+claude.com
+*.claude.com
+*.claudeusercontent.com

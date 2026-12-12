@@ -17,6 +17,22 @@
 #       · 5 hidden checks unavailable: Opus gave no valid section; or review
 #       error (pi failed, no RALPH-REVIEW line); nothing pushed
 #
+# Phases (#149). By default (RALPH_PHASE=all) one process runs everything,
+# as in a workbench. sandbox.sh instead runs qwen in a build sandbox that
+# cannot reach Anthropic, and Opus in the target's sandbox; it calls one
+# phase at a time and carries the files between them (same $STATE path in
+# both sandboxes):
+#   build     qwen iterations until Verify + gates are green, then push the
+#             branch. 0 green + pushed · 1 red after max iters (commented;
+#             RALPH_ROUND=2 also hands to the owner) · 2 · 3 as above.
+#             RALPH_CONTINUE=1 continues after a failed review with
+#             $STATE/feedback.md and the plan snapshot of the first build;
+#             RALPH_FRESH=1 drops the branch first (after a re-refine).
+#   judge     hidden checks + review of the pushed branch, needs
+#             $STATE/verify.log. 0 pass + PR · 1 fail ($STATE/feedback.md
+#             written; at RALPH_REVIEWS=1 handed to the owner) · 5 as above.
+#   rerefine  Opus re-refines once. 0 new plan · 1 · 2 · 4 as above.
+#
 # See lib.sh and docs/harnesses/pi-agent-harness/ralph-on-pi.md.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -34,6 +50,11 @@ if [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]]; then
   MAX="$1"
   shift
 fi
+PHASE="${RALPH_PHASE:-all}"
+case "$PHASE" in
+  all | build | judge | rerefine) ;;
+  *) echo "error: RALPH_PHASE must be one of: all, build, judge, rerefine (got '$PHASE')" >&2; usage ;;
+esac
 # Validate the flags forwarded to pi-once.sh once, before any iteration: a
 # bad flag must stop the loop, not burn every iteration on a usage error.
 ralph_parse_once "$ISSUE" "$@"
@@ -49,7 +70,7 @@ case "$BACKEND" in
   llamacpp) PROVIDER=llamacpp-hpzgx ;;
   *) PROVIDER="" ;;
 esac
-if [[ -n "$PROVIDER" ]] && ! ralph_model_reachable "$PROVIDER"; then
+if [[ "$PHASE" == all || "$PHASE" == build ]] && [[ -n "$PROVIDER" ]] && ! ralph_model_reachable "$PROVIDER"; then
   echo "ralph-pi: model unreachable ($PROVIDER /models) — stopping; labels and plan untouched" >&2
   exit 2
 fi
@@ -60,7 +81,6 @@ AS_BOT="$RALPH_ROOT/.devcontainer/as-bot.sh"
 # Through as-bot: inside a workbench plain git has no GitHub credentials.
 # Fetch before the plan check, so its staleness check sees the current tip.
 "$AS_BOT" git -C "$PROJECT_ROOT" fetch -q origin "$DEFAULT_BRANCH"
-ralph_require_plan "$ISSUE"
 
 BRANCH="ralph/issue-$ISSUE"
 # Per repo: issue numbers repeat across repos.
@@ -68,15 +88,17 @@ WT="${RALPH_WORKTREES:-$HOME/.cache/ralph}/${REPO/\//-}/issue-$ISSUE"
 STATE="$WT.state"
 mkdir -p "$STATE"
 hidden=""
-reviews=0
 trap 'rm -f "${hidden:-}"' EXIT
 
-for ((round = 1; round <= 2; round++)); do
-  # Snapshot of the stamped plan: Verify and the scope gate run from it, and the
-  # run stops if the live plan changes underneath it (even when re-stamped).
+# Snapshot of the stamped plan: Verify and the scope gate run from it, and the
+# run stops if the live plan changes underneath it (even when re-stamped).
+snapshot_plan() {
   PLAN_HASH="$(ralph_plan_hash "$PLAN_BODY")"
   printf '%s\n' "$PLAN_BODY" > "$STATE/plan.md"
+  printf '%s\n' "$PLAN_HASH" > "$STATE/plan.hash"
+}
 
+ensure_wt() {
   if [[ ! -d "$WT" ]]; then
     if git -C "$PROJECT_ROOT" rev-parse -q --verify "refs/heads/$BRANCH" >/dev/null; then
       git -C "$PROJECT_ROOT" worktree add -q "$WT" "$BRANCH"
@@ -85,8 +107,24 @@ for ((round = 1; round <= 2; round++)); do
     fi
   fi
   echo "ralph-pi: $REPO#$ISSUE on $BRANCH (from origin/$DEFAULT_BRANCH) in $WT (max $MAX iters)" >&2
+}
 
-  rm -f "$STATE/feedback.md"
+# Drop the branch (never pushed while red; a pushed one is overwritten by the
+# next push) and its worktree, for a fresh qwen run on a new plan.
+drop_branch() {
+  [[ ! -d "$WT" ]] || git -C "$PROJECT_ROOT" worktree remove --force "$WT"
+  git -C "$PROJECT_ROOT" worktree prune
+  git -C "$PROJECT_ROOT" branch -D "$BRANCH" 2>/dev/null || true
+}
+
+# build — qwen iterations on the worktree, each one verified by the harness.
+# Sets GREEN=1 (and sha) when Verify + scope + red-green are green, GREEN=0
+# when still red after MAX iterations; exits 2 or 3 itself. Reads
+# $STATE/feedback.md. build and judge report through a variable and always
+# return 0: called as a condition, set -e would be off inside them.
+build() {
+  GREEN=0
+  local i rc green
   for ((i = 1; i <= MAX; i++)); do
     echo "=== iter $i/$MAX on #$ISSUE ===" >&2
     rc=0
@@ -114,53 +152,9 @@ for ((round = 1; round <= 2; round++)); do
         echo "ralph-pi: green without any commit — the plan's Verify does not fail on base; re-refine #$ISSUE" >&2
         exit 3
       fi
-      hidden="$(mktemp "${TMPDIR:-/tmp}/ralph-hidden-checks.XXXXXX")"
-      plan_base="$(ralph_plan_marker "$PLAN_BODY")"
-      if ! ralph_opus_hidden "$PLAN_BODY" "${plan_base%% *}" "$hidden"; then
-        rm -f "$hidden"
-        echo "ralph-pi: hidden checks unavailable — Opus gave no valid '## Hidden checks' section; not pushing" >&2
-        exit 5
-      fi
-      hrc=0
-      ralph_hidden_checks "$(cat "$hidden")" "$BRANCH" "$STATE/hidden.log" || hrc=$?
-      rm -f "$hidden"
       sha="$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")"
-      if [[ $hrc -ne 0 ]]; then
-        echo "ralph-pi: hidden checks red after iter $i" >&2
-        {
-          printf 'Verify is green on your last commit (%s), but the hidden checks failed for:\n\n' "$sha"
-          grep FAILED "$STATE/hidden.log"
-          printf '\nRe-read those acceptance criteria and implement the behaviour they ask for, not only what Verify checks.\n'
-        } > "$STATE/review.md"
-      else
-        if ! ralph_review "$ISSUE" "$BRANCH" "$STATE/verify.log" "$STATE/review.md" || ! verdict="$(ralph_review_verdict "$STATE/review.md")"; then
-          echo "ralph-pi: review error — pi failed or no RALPH-REVIEW line in $STATE/review.md; not pushing" >&2
-          exit 5
-        fi
-        if [[ "$verdict" == pass ]]; then
-          "$AS_BOT" git -C "$WT" push -q -u origin "$BRANCH"
-          pr="$(ralph_gh pr list --repo "$REPO" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')"
-          if [[ -z "$pr" ]]; then
-            title="$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json title --jq .title)"
-            body="$(printf 'Closes #%s\n\nImplemented by the pi loop (qwen). Verify run by the harness on %s:\n\n```\n%s\n```\n\nReview (Opus, /skill:code-review):\n\n%s\n' "$ISSUE" "$sha" "$(tail -c 6000 "$STATE/verify.log")" "$(cat "$STATE/review.md")")"
-            pr="$(ralph_gh pr create --repo "$REPO" --base "$DEFAULT_BRANCH" --head "$BRANCH" --title "$title" --body "$body")"
-          fi
-          echo "ralph-pi: PR $pr — awaiting review (the loop never merges)" >&2
-          echo "$pr"
-          exit 0
-        fi
-        echo "ralph-pi: review fail after iter $i" >&2
-      fi
-      reviews=$((reviews + 1))
-      if [[ $reviews -ge 2 ]]; then
-        echo "ralph-pi: review still fail after 2 review rounds on #$ISSUE — handing this ticket to the owner" >&2
-        ralph_gh issue comment "$ISSUE" --repo "$REPO" --body "$(printf 'ralph-pi: review still fail after 2 review rounds on `%s` (%s) — handing this ticket to the owner.\n\nLast review:\n\n%s\n' "$BRANCH" "$sha" "$(cat "$STATE/review.md")")" >/dev/null
-        ralph_gh issue edit "$ISSUE" --repo "$REPO" --add-label ready-for-human --remove-label ready-for-agent >/dev/null
-        exit 1
-      fi
-      { printf 'The review of your last commit (%s) failed. Fix every failing point below, commit again, and touch only the planned files.\n\n' "$sha"; cat "$STATE/review.md"; } > "$STATE/feedback.md"
-      i=0
-      continue
+      GREEN=1
+      return 0
     fi
 
     echo "ralph-pi: Verify or scope gate red after iter $i" >&2
@@ -171,11 +165,82 @@ for ((round = 1; round <= 2; round++)); do
         "$(tail -c 6000 "$STATE/verify.log")"
     } > "$STATE/feedback.md"
   done
+}
 
-  [[ $round -eq 1 ]] || break
+# judge — hidden checks, then the Opus review, of $BRANCH (sha set). Sets
+# PASS=1 on pass (PR opened, URL on stdout), PASS=0 on fail ($STATE/review.md
+# and $STATE/feedback.md written); exits 5 when Opus gives no usable answer.
+judge() {
+  local plan_base hrc verdict pr title body
+  PASS=0
+  hidden="$(mktemp "${TMPDIR:-/tmp}/ralph-hidden-checks.XXXXXX")"
+  plan_base="$(ralph_plan_marker "$PLAN_BODY")"
+  if ! ralph_opus_hidden "$PLAN_BODY" "${plan_base%% *}" "$hidden"; then
+    rm -f "$hidden"
+    echo "ralph-pi: hidden checks unavailable — Opus gave no valid '## Hidden checks' section; not pushing" >&2
+    exit 5
+  fi
+  hrc=0
+  ralph_hidden_checks "$(cat "$hidden")" "$BRANCH" "$STATE/hidden.log" || hrc=$?
+  rm -f "$hidden"
+  if [[ $hrc -ne 0 ]]; then
+    echo "ralph-pi: hidden checks red on $sha" >&2
+    {
+      printf 'Verify is green on your last commit (%s), but the hidden checks failed for:\n\n' "$sha"
+      grep FAILED "$STATE/hidden.log"
+      printf '\nRe-read those acceptance criteria and implement the behaviour they ask for, not only what Verify checks.\n'
+    } > "$STATE/review.md"
+  else
+    if ! ralph_review "$ISSUE" "$BRANCH" "$STATE/verify.log" "$STATE/review.md" || ! verdict="$(ralph_review_verdict "$STATE/review.md")"; then
+      echo "ralph-pi: review error — pi failed or no RALPH-REVIEW line in $STATE/review.md; not pushing" >&2
+      exit 5
+    fi
+    if [[ "$verdict" == pass ]]; then
+      # In the judge phase the build sandbox already pushed this branch.
+      [[ "$PHASE" == judge ]] || "$AS_BOT" git -C "$WT" push -q -u origin "$BRANCH"
+      pr="$(ralph_gh pr list --repo "$REPO" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')"
+      if [[ -z "$pr" ]]; then
+        title="$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json title --jq .title)"
+        body="$(printf 'Closes #%s\n\nImplemented by the pi loop (qwen). Verify run by the harness on %s:\n\n```\n%s\n```\n\nReview (Opus, /skill:code-review):\n\n%s\n' "$ISSUE" "$sha" "$(tail -c 6000 "$STATE/verify.log")" "$(cat "$STATE/review.md")")"
+        pr="$(ralph_gh pr create --repo "$REPO" --base "$DEFAULT_BRANCH" --head "$BRANCH" --title "$title" --body "$body")"
+      fi
+      echo "ralph-pi: PR $pr — awaiting review (the loop never merges)" >&2
+      echo "$pr"
+      PASS=1
+      return 0
+    fi
+    echo "ralph-pi: review fail on $sha" >&2
+  fi
+  { printf 'The review of your last commit (%s) failed. Fix every failing point below, commit again, and touch only the planned files.\n\n' "$sha"; cat "$STATE/review.md"; } > "$STATE/feedback.md"
+}
+
+review_handoff() {
+  echo "ralph-pi: review still fail after 2 review rounds on #$ISSUE — handing this ticket to the owner" >&2
+  ralph_gh issue comment "$ISSUE" --repo "$REPO" --body "$(printf 'ralph-pi: review still fail after 2 review rounds on `%s` (%s) — handing this ticket to the owner.\n\nLast review:\n\n%s\n' "$BRANCH" "$sha" "$(cat "$STATE/review.md")")" >/dev/null
+  ralph_gh issue edit "$ISSUE" --repo "$REPO" --add-label ready-for-human --remove-label ready-for-agent >/dev/null
+  exit 1
+}
+
+red_rerefine_comment() {
   echo "ralph-pi: Verify or scope red after $MAX iters on #$ISSUE — Opus re-refines it once" >&2
   ralph_gh issue comment "$ISSUE" --repo "$REPO" --body "$(printf 'ralph-pi: Verify or scope gate still red after %s iterations on `%s` (%s) — re-refining once.\n\nLast Verify output:\n\n```\n%s\n```\n' "$MAX" "$BRANCH" "$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")" "$(tail -c 6000 "$STATE/verify.log")")" >/dev/null
-  rrc=0; (cd "$PROJECT_ROOT" && "$RALPH_DIR/refine.sh" "$ISSUE") || rrc=$?
+}
+
+red_handoff() {
+  local body
+  echo "ralph-pi: still red after the re-refine on #$ISSUE — labelling ready-for-human; see $STATE/verify.log" >&2
+  body="$(printf 'ralph-pi: Verify or scope gate still red after %s iterations on `%s` (%s), after one re-refine — handing this ticket to the owner.\n\nLast Verify output:\n\n```\n%s\n```\n' \
+    "$MAX" "$BRANCH" "$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")" "$(tail -c 6000 "$STATE/verify.log")")"
+  ralph_gh issue comment "$ISSUE" --repo "$REPO" --body "$body" >/dev/null
+  ralph_gh issue edit "$ISSUE" --repo "$REPO" --add-label ready-for-human --remove-label ready-for-agent >/dev/null
+  exit 1
+}
+
+# rerefine — Opus re-refines the ticket once. Returns 0 with a new plan;
+# exits 2 (refused / model error), 1 (handed to the owner), 4 (split).
+rerefine() {
+  local rrc=0 body
+  (cd "$PROJECT_ROOT" && "$RALPH_DIR/refine.sh" "$ISSUE") || rrc=$?
   [[ $rrc -ne 2 ]] || exit 2
   [[ $rrc -eq 0 ]] || exit 1
   body="$(ralph_issue_body "$ISSUE")"
@@ -183,17 +248,75 @@ for ((round = 1; round <= 2; round++)); do
     echo "ralph-pi: the re-refine split #$ISSUE into child tickets (commented on the issue) — stopping" >&2
     exit 4
   fi
+}
+
+case "$PHASE" in
+  build)
+    if [[ "${RALPH_CONTINUE:-0}" == 1 ]]; then
+      # After a failed review: same plan snapshot, feedback from the judge.
+      PLAN_BODY="$(cat "$STATE/plan.md")"
+      PLAN_HASH="$(cat "$STATE/plan.hash")"
+    else
+      if [[ "${RALPH_FRESH:-0}" == 1 ]]; then drop_branch; fi
+      ralph_require_plan "$ISSUE"
+      snapshot_plan
+      rm -f "$STATE/feedback.md"
+    fi
+    ensure_wt
+    build "$@"
+    if [[ $GREEN -eq 1 ]]; then
+      # Force: a fresh run after a re-refine replaces an earlier pushed branch.
+      "$AS_BOT" git -C "$WT" push -q -f -u origin "$BRANCH"
+      echo "ralph-pi: pushed $BRANCH ($sha) for the judge" >&2
+      exit 0
+    fi
+    if [[ "${RALPH_ROUND:-1}" == 2 ]]; then red_handoff; fi
+    red_rerefine_comment
+    exit 1
+    ;;
+  judge)
+    PLAN_BODY="$(ralph_issue_body "$ISSUE")"
+    # The branch comes from the build sandbox via GitHub; a worktree left by
+    # an earlier run would hold the old branch checked out.
+    [[ ! -d "$WT" ]] || git -C "$PROJECT_ROOT" worktree remove --force "$WT"
+    git -C "$PROJECT_ROOT" worktree prune
+    "$AS_BOT" git -C "$PROJECT_ROOT" fetch -q origin "+refs/heads/$BRANCH:refs/heads/$BRANCH"
+    sha="$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")"
+    [[ -s "$STATE/verify.log" ]] || { echo "ralph-pi: no $STATE/verify.log from the build — refusing" >&2; exit 2; }
+    judge
+    if [[ $PASS -eq 1 ]]; then exit 0; fi
+    if [[ "${RALPH_REVIEWS:-0}" -ge 1 ]]; then review_handoff; fi
+    exit 1
+    ;;
+  rerefine)
+    rerefine
+    exit 0
+    ;;
+esac
+
+# PHASE=all: everything in this process.
+ralph_require_plan "$ISSUE"
+reviews=0
+for ((round = 1; round <= 2; round++)); do
+  snapshot_plan
+  ensure_wt
+  rm -f "$STATE/feedback.md"
+  while :; do
+    build "$@"
+    if [[ $GREEN -eq 0 ]]; then break; fi
+    judge
+    if [[ $PASS -eq 1 ]]; then exit 0; fi
+    reviews=$((reviews + 1))
+    if [[ $reviews -ge 2 ]]; then review_handoff; fi
+  done
+
+  [[ $round -eq 1 ]] || break
+  red_rerefine_comment
+  rerefine
   # Fresh qwen run on the new plan: drop the red branch (never pushed) and
   # rebuild the worktree from the current origin tip.
-  git -C "$PROJECT_ROOT" worktree remove --force "$WT"
-  git -C "$PROJECT_ROOT" branch -D "$BRANCH"
+  drop_branch
   "$AS_BOT" git -C "$PROJECT_ROOT" fetch -q origin "$DEFAULT_BRANCH"
   ralph_require_plan "$ISSUE"
 done
-
-echo "ralph-pi: still red after the re-refine on #$ISSUE — labelling ready-for-human; see $STATE/verify.log" >&2
-body="$(printf 'ralph-pi: Verify or scope gate still red after %s iterations on `%s` (%s), after one re-refine — handing this ticket to the owner.\n\nLast Verify output:\n\n```\n%s\n```\n' \
-  "$MAX" "$BRANCH" "$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")" "$(tail -c 6000 "$STATE/verify.log")")"
-ralph_gh issue comment "$ISSUE" --repo "$REPO" --body "$body" >/dev/null
-ralph_gh issue edit "$ISSUE" --repo "$REPO" --add-label ready-for-human --remove-label ready-for-agent >/dev/null
-exit 1
+red_handoff

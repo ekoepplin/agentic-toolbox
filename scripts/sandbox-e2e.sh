@@ -45,17 +45,17 @@ docker buildx inspect "$BUILDER" >/dev/null 2>&1 \
   || docker buildx create --name "$BUILDER" --driver docker-container >/dev/null
 export BUILDX_BUILDER="$BUILDER"
 
-cleanup() { sbx rm -f "$NAME" >/dev/null 2>&1 || true; }
+cleanup() { sbx rm -f "$NAME" "$NAME-build" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 echo "== sandbox-e2e: creating $NAME (shell + $KIT, no workspace) =="
 sbx create --no-input --name "$NAME" shell --kit "$KIT" >/dev/null
 
 fail=0
-# probe <label> <bash run inside the sandbox>
+# probe <label> <bash run inside the sandbox> — in $SB, default $NAME
 probe() {
   local out
-  if out="$(sbx exec "$NAME" bash -c "$2" 2>&1)"; then
+  if out="$(sbx exec "${SB:-$NAME}" bash -c "$2" 2>&1)"; then
     printf 'ok    %s\n' "$1"
   else
     printf 'FAIL  %s\n' "$1"
@@ -156,6 +156,29 @@ echo "      (waiting 40 s with no client attached)"
 sleep 40
 probe "detached process survived the disconnect" '
   kill -0 "$(cat /tmp/e2e-detached.pid)" || { echo "the detached process is gone: the sandbox auto-stopped"; exit 1; }'
+
+# The build sandbox (#149): qwen runs there and must not reach Anthropic,
+# because the sbx proxy injects the owner's login into any request to it.
+# Created like sandbox.sh creates it: same mixin, plus sandbox/build-deny-hosts.
+deny_flags=()
+while IFS= read -r h; do
+  [[ -z "$h" || "$h" == \#* ]] || deny_flags+=(--deny-network "$h")
+done < sandbox/build-deny-hosts
+echo "== sandbox-e2e: creating $NAME-build (same, plus the build deny list) =="
+sbx create --no-input --name "$NAME-build" shell --kit "$KIT" "${deny_flags[@]}" >/dev/null
+SB="$NAME-build"
+probe "build sandbox: every Anthropic host blocked" '
+  for h in api.anthropic.com mcp-proxy.anthropic.com statsig.anthropic.com claude.ai downloads.claude.ai claude.com platform.claude.com bridge.claudeusercontent.com; do
+    curl -s -m 10 "https://$h/" | grep -q "^Blocked by" || { echo "$h is reachable"; exit 1; }
+  done'
+probe "build sandbox: pi cannot reach Opus" "
+  ! timeout 60 pi -p --model anthropic/$OPUS --no-tools --no-session 'Answer with exactly one word: ready' > /tmp/out 2>&1 || { echo \"pi answered: \$(tail -n1 /tmp/out)\"; exit 1; }
+  grep -q 'Blocked by' /tmp/out || { echo \"pi failed, but not on the block: \$(tail -n3 /tmp/out)\"; exit 1; }"
+probe "build sandbox: Qwen answers" '
+  out="$(timeout 120 pi -p --model vllm-hpzgx/qwen --no-tools --no-session "Answer with exactly one word: ready" 2>/tmp/pi.err)"
+  printf "%s\n" "$out" | tail -n1 | grep -Eiq "^ready[.!]?$" || { echo "qwen answered: ${out:-nothing}"; tail -n5 /tmp/pi.err; exit 1; }'
+probe "build sandbox: gh logs in as $BOT" "test \"\$(gh api user --jq .login)\" = '$BOT'"
+SB=""
 
 if [[ "$fail" -ne 0 ]]; then
   echo "== sandbox-e2e: FAILED ==" >&2
