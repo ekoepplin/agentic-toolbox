@@ -125,8 +125,13 @@ ensure() {
   fi
   if [[ -z "$status" ]]; then
     say "creating $sb (shell + sandbox/ralph, no workspace)"
-    sbx create --no-input --name "$sb" shell --kit "$KIT" "$@" >/dev/null \
-      || die "cannot create $sb — run 'make sandbox-e2e' to see which part of the setup fails"
+    out="$(sbx create --no-input --name "$sb" shell --kit "$KIT" "$@" 2>&1)" || {
+      # Two runs of one target started at once: the loser sees "already exists"
+      # and can go on with the sandbox the winner made (#146).
+      [[ "$out" == *"already exists"* ]] \
+        || die "cannot create $sb — run 'make sandbox-e2e' to see which part of the setup fails${out:+ ($out)}"
+      say "$sb appeared while this run was creating it — using it"
+    }
     sbx exec "$sb" sh -c "echo $hash > /home/agent/.ralph-kit"
   fi
 }

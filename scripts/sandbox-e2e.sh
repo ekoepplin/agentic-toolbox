@@ -64,6 +64,31 @@ probe() {
   fi
 }
 
+# probe_model <label> <pi args...> — a model probe: pi's stdout is the answer,
+# its stderr goes to a file in the sandbox and is shown under the FAIL line
+# when the model answers nothing (#122).
+probe_model() {
+  local label="$1"; shift
+  local err="/tmp/e2e-${3:-model}.err" answer rc=0
+  answer="$(sbx exec "${SB:-$NAME}" bash -c "
+    timeout 120 $* --no-tools --no-session 'Answer with exactly one word: ready' 2>$err")" || rc=$?
+  local last
+  last="$(printf '%s\n' "$answer" | tail -n1)"
+  if [[ "$rc" -eq 0 ]] && grep -Eqi '^ready[.!]?$' <<<"$last"; then
+    printf 'ok    %s\n' "$label"
+    return
+  fi
+  printf 'FAIL  %s\n' "$label"
+  if [[ -n "$last" ]]; then
+    printf '%s\n' "$last" | sed 's/^/      /'
+  else
+    printf '      answered nothing (exit %s)\n' "$rc"
+  fi
+  sbx exec "${SB:-$NAME}" bash -c "test -s $err && grep -v -e UNDICI -e trace-warnings $err | tail -n 15" 2>/dev/null \
+    | sed 's/^/      pi stderr: /' || true
+  fail=1
+}
+
 # Boundary
 probe "no host folder mounted" '
   test ! -e /Users || { echo "/Users is visible"; exit 1; }
@@ -102,13 +127,11 @@ probe "inner Docker builds and runs an image" '
 # Qwen on the HP-ZGX (#82), through the tunnel on the Mac. A dead tunnel
 # fails fast with a pointer instead of hanging pi.
 probe "pi lists the HP-ZGX providers" 'pi --list-models 2>/dev/null | grep -Eq "^vllm-hpzgx +qwen "'
-probe "Qwen answers through the HP-ZGX tunnel" '
+probe "HP-ZGX tunnel serves qwen" '
   code="$(curl -s -o /tmp/models -w "%{http_code}" --max-time 5 http://host.docker.internal:8000/v1/models || true)"
   test "$code" = 200 || { echo "host.docker.internal:8000 gave HTTP ${code:-none}: is the HP-ZGX tunnel up on the Mac?"; exit 1; }
-  grep -q "\"id\":\"qwen\"" /tmp/models || { echo "the tunnel serves no qwen model: $(cat /tmp/models)"; exit 1; }
-  out="$(timeout 120 pi -p --model vllm-hpzgx/qwen --no-tools --no-session "Answer with exactly one word: ready" 2>/dev/null)"
-  printf "%s\n" "$out" | tail -n1 | grep -Eiq "^ready[.!]?$" || { echo "qwen answered: ${out:-nothing (timeout?)}"; exit 1; }'
-
+  grep -q "\"id\":\"qwen\"" /tmp/models || { echo "the tunnel serves no qwen model: $(cat /tmp/models)"; exit 1; }'
+probe_model "Qwen answers through the HP-ZGX tunnel" pi -p --model vllm-hpzgx/qwen qwen
 # Opus on the owner's claude.ai subscription (#83), through pi. The real
 # OAuth tokens stay on the Mac; pi's auth.json holds only the proxy's
 # sentinels.
@@ -120,9 +143,7 @@ probe "pi's Anthropic login holds only proxy sentinels" '
   ! printenv | grep -Eq "$re" || { echo "an Anthropic token is in the environment"; exit 1; }
   t="$(sudo grep -rElI "$re" /home /etc /tmp /usr/local/etc /root 2>/dev/null | head -3)"
   test -z "$t" || { echo "Anthropic token in: $t"; exit 1; }'
-probe "Opus answers through pi ($OPUS)" "
-  out=\"\$(timeout 120 pi -p --model anthropic/$OPUS --no-tools --no-session 'Answer with exactly one word: ready' 2>/dev/null)\"
-  printf '%s\\n' \"\$out\" | tail -n1 | grep -Eiq '^ready[.!]?\$' || { echo \"opus answered: \${out:-nothing}\"; exit 1; }"
+probe_model "Opus answers through pi ($OPUS)" pi -p --model anthropic/$OPUS opus
 
 # Bot identity (#81): the VM holds only the sbx proxy's placeholder; the host
 # proxy injects the real token for gh and for git over HTTPS.
@@ -174,9 +195,7 @@ probe "build sandbox: every Anthropic host blocked" '
 probe "build sandbox: pi cannot reach Opus" "
   ! timeout 60 pi -p --model anthropic/$OPUS --no-tools --no-session 'Answer with exactly one word: ready' > /tmp/out 2>&1 || { echo \"pi answered: \$(tail -n1 /tmp/out)\"; exit 1; }
   grep -q 'Blocked by' /tmp/out || { echo \"pi failed, but not on the block: \$(tail -n3 /tmp/out)\"; exit 1; }"
-probe "build sandbox: Qwen answers" '
-  out="$(timeout 120 pi -p --model vllm-hpzgx/qwen --no-tools --no-session "Answer with exactly one word: ready" 2>/tmp/pi.err)"
-  printf "%s\n" "$out" | tail -n1 | grep -Eiq "^ready[.!]?$" || { echo "qwen answered: ${out:-nothing}"; tail -n5 /tmp/pi.err; exit 1; }'
+probe_model "build sandbox: Qwen answers" pi -p --model vllm-hpzgx/qwen qwen-build
 probe "build sandbox: gh logs in as $BOT" "test \"\$(gh api user --jq .login)\" = '$BOT'"
 SB=""
 
