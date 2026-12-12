@@ -82,6 +82,7 @@ if [[ "${RALPH_SANDBOX_DRIVER:-}" != 1 ]]; then
 fi
 
 # --- Driver (detached). ---
+mkdir -p "$RUNS"
 trap 'echo $? > "$RUNS/$KEY.rc"' EXIT
 PI_ARGS=("$@")
 
