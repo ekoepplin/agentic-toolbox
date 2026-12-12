@@ -26,6 +26,8 @@ _Avoid_: devcontainer (that is the thin IDE wrapper around the workbench), conta
 
 **Sandbox**:
 A microVM on the Mac (Docker Sandboxes) in which unattended ralph runs execute. Unlike the **workbench**, it is a security boundary: no Mac folder is mounted, the host Docker daemon is out of reach (it has its own), outbound network is limited to allowed destinations, and credentials are injected by a host-side proxy so the VM only sees placeholders. It carries the same pinned toolchain as the base image, not the base image itself.
+
+A target repo has **two** of them: `<repo>` runs the Opus phases (refine, hidden checks, review) and `<repo>-build` runs qwen with every Anthropic host denied, so qwen cannot call Opus. A **phase** is one step of a run (`RALPH_PHASE`); `sandbox.sh` runs the phases one at a time from a driver on the Mac.
 _Avoid_: hands (an image from the planning notes, not a term), VM (too generic), workbench (the unbounded compose container)
 
 **Component**:

@@ -46,7 +46,9 @@ own `models.json`:
   providers as the dock step (`pi-models.json`, kept equal by
   `scripts/check.sh`) with the `host.docker.internal` baseUrl, and its
   network policy allows only the Mac's port 8000. `make sandbox-e2e` checks
-  that Qwen answers through the tunnel.
+  that Qwen answers through the tunnel, and that the build sandbox
+  (`<repo>-build`, created with `sandbox/build-deny-hosts`) gets
+  `Blocked by` from every Anthropic host while Qwen still answers (#149).
   Opus runs through pi's `anthropic` provider on the owner's claude.ai
   subscription: the sbx proxy keeps the OAuth tokens on the Mac and writes
   only sentinels into the sandbox's `~/.pi/agent/auth.json`. Bind it once:
