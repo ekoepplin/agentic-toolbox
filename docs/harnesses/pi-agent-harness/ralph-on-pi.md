@@ -201,6 +201,21 @@ without a GitHub origin the scripts exit 2. A host must be onboarded first
    the red branch and runs qwen again for up to `max-iters` on the new plan.
    Still red: comment with the last Verify output + `ready-for-human`. A split
    verdict stops the run.
+7. **A hint per failed hidden check.** When the hidden checks are red, the
+   judge asks Opus (before the hidden-check file is deleted) for one hint line
+   per failing criterion — `AC<n>: <what is missing>`: what the change still
+   lacks, in terms of the ticket, never how it is checked — and puts it under
+   the matching `hidden check for AC<n>: FAILED` line in `$STATE/feedback.md`.
+   A hint line that quotes a failing check's command verbatim is dropped (the
+   criterion line stays); if the Opus call fails or gives no usable line, the
+   feedback is the criterion-only text and the judge exits 1 — the run never
+   stops on a missing hint.
+8. **A fresh branch when the plan changed.** The build records the hash of the
+   plan it built on in `$STATE/branch.hash`. A new run (not
+   `RALPH_CONTINUE=1`) whose stamped plan hash differs from the recorded one
+   drops the branch and starts from `origin/<default branch>` — the re-run
+   never starts on commits made for an old plan. An unchanged plan keeps the
+   branch and its commits.
 
 Exit codes: `0` green + PR open, `1` still red after the re-refine (or refine handed it to the owner) → `ready-for-human`, `2` refused or model unreachable,
 `3` green without a commit (the plan's checks don't fail on base — re-refine).

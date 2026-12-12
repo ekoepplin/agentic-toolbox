@@ -27,7 +27,10 @@
 #             RALPH_ROUND=2 also hands to the owner) · 2 · 3 as above.
 #             RALPH_CONTINUE=1 continues after a failed review with
 #             $STATE/feedback.md and the plan snapshot of the first build;
-#             RALPH_FRESH=1 drops the branch first (after a re-refine).
+#             RALPH_FRESH=1 drops the branch first (after a re-refine). A run
+#             whose stamped plan hash differs from the one recorded in
+#             $STATE/branch.hash for the existing branch also drops the
+#             branch, so it never starts on commits built for an old plan.
 #   judge     hidden checks + review of the pushed branch, needs
 #             $STATE/verify.log. 0 pass + PR · 1 fail ($STATE/feedback.md
 #             written; at RALPH_REVIEWS=1 handed to the owner) · 5 as above.
@@ -171,7 +174,7 @@ build() {
 # PASS=1 on pass (PR opened, URL on stdout), PASS=0 on fail ($STATE/review.md
 # and $STATE/feedback.md written); exits 5 when Opus gives no usable answer.
 judge() {
-  local plan_base hrc verdict pr title body
+  local plan_base hrc verdict pr title body line ac
   PASS=0
   hidden="$(mktemp "${TMPDIR:-/tmp}/ralph-hidden-checks.XXXXXX")"
   plan_base="$(ralph_plan_marker "$PLAN_BODY")"
@@ -182,12 +185,25 @@ judge() {
   fi
   hrc=0
   ralph_hidden_checks "$(cat "$hidden")" "$BRANCH" "$STATE/hidden.log" || hrc=$?
+  # One hint per failing criterion, from Opus, before the hidden-check file
+  # goes: it knows the check commands, the feedback only gets the what. A
+  # failed hint call never stops the run — the feedback stays criterion-only.
+  : > "$STATE/hint.txt"
+  if [[ $hrc -ne 0 ]]; then
+    ralph_opus_hint "$PLAN_BODY" "$hidden" "$STATE/hidden.log" "$BRANCH" "$STATE/hint.txt" \
+      || echo "ralph-pi: no usable hint from Opus — criterion-only feedback" >&2
+  fi
   rm -f "$hidden"
   if [[ $hrc -ne 0 ]]; then
     echo "ralph-pi: hidden checks red on $sha" >&2
     {
       printf 'Verify is green on your last commit (%s), but the hidden checks failed for:\n\n' "$sha"
-      grep FAILED "$STATE/hidden.log"
+      while IFS= read -r line; do
+        printf '%s\n' "$line"
+        for ac in $(grep -oE 'AC[0-9]+' <<<"$line"); do
+          grep -m1 "^$ac: " "$STATE/hint.txt" || true
+        done
+      done < <(grep FAILED "$STATE/hidden.log")
       printf '\nRe-read those acceptance criteria and implement the behaviour they ask for, not only what Verify checks.\n'
     } > "$STATE/review.md"
   else
@@ -257,12 +273,20 @@ case "$PHASE" in
       PLAN_BODY="$(cat "$STATE/plan.md")"
       PLAN_HASH="$(cat "$STATE/plan.hash")"
     else
-      if [[ "${RALPH_FRESH:-0}" == 1 ]]; then drop_branch; fi
       ralph_require_plan "$ISSUE"
+      # Fresh branch: RALPH_FRESH=1, or the stamped plan changed since the
+      # branch was last built (an unchanged plan keeps its commits).
+      if [[ "${RALPH_FRESH:-0}" == 1 ]]; then
+        drop_branch
+      elif [[ -s "$STATE/branch.hash" && "$(cat "$STATE/branch.hash")" != "$(ralph_plan_hash "$PLAN_BODY")" ]]; then
+        echo "ralph-pi: the plan changed since $BRANCH was built — dropping the branch" >&2
+        drop_branch
+      fi
       snapshot_plan
       rm -f "$STATE/feedback.md"
     fi
     ensure_wt
+    printf '%s\n' "$PLAN_HASH" > "$STATE/branch.hash"
     build "$@"
     if [[ $GREEN -eq 1 ]]; then
       # Force: a fresh run after a re-refine replaces an earlier pushed branch.
