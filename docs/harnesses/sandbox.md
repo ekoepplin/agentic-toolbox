@@ -3,12 +3,15 @@
 The owner talks to pi on the Mac (Pi Voice). Unattended ralph runs execute in a **sandbox**: a Docker Sandboxes (`sbx`) microVM with no Mac folder mounted. Opus thinks and judges (grill, refine, review, retro); qwen on the HP-ZGX implements. Why: `docs/adr/0005-ralph-runs-in-a-mountless-sandbox.md`. Spec: #77.
 
 ```text
-Mac (trusted)                                   sandbox (assumed compromisable)
+Mac (trusted)                                   sandboxes (assumed compromisable), per target repo
 you + mic → pi + Pi Voice                       shell workload + ralph mixin (sandbox/ralph/)
-  grill / spec / tickets / retro (Opus)           clones base + target from GitHub
-  agentic-workflow/ralph/sandbox.sh  ── sbx ──►   refine.sh (Opus via pi) → pi-afk.sh (qwen)
+  grill / spec / tickets / retro (Opus)           clone base + target from GitHub
+  agentic-workflow/ralph/sandbox.sh  ── sbx ──►   ralph-<owner>-<repo>: refine, hidden checks,
+    (detached driver, one phase at a time)          review (Opus via pi)
+                                     ── sbx ──►   ralph-<owner>-<repo>-build: qwen, Verify, gates,
+                                                    push; Anthropic denied (sandbox/build-deny-hosts)
 sbx proxy on the Mac                              own Docker Engine, no host socket
-  network: deny by default + allow list           sees only credential sentinels
+  network: deny by default + allow list           see only credential sentinels
   injects: bot GitHub token, Anthropic OAuth      output: branch + PR as datadidact-bot
 ```
 
@@ -21,7 +24,9 @@ make sandbox-e2e                                                     # check the
 
 Exit codes and details: MATT-WORKFLOW §5, Variant B.
 
-The run is **detached** inside the sandbox (log in `~/runs/<owner>-<repo>-<issue>.log` there). Closing the terminal, a sleeping Mac or Ctrl-C stops only the following on the Mac, never the run. Calling `sandbox.sh` again for the same ticket attaches to a run that is still going and prints its log from the start; when it is done, it prints the result (exit code, PR URL).
+**Two sandboxes per target (#149).** qwen builds in `ralph-<owner>-<repo>-build`, which is created with sandbox-scoped deny rules for every Anthropic host (`sandbox/build-deny-hosts`). Opus refines, writes and runs the hidden checks, and reviews in `ralph-<owner>-<repo>`. The driver runs one phase of `pi-afk.sh` at a time (`RALPH_PHASE=build|judge|rerefine`) and carries the branch (pushed to GitHub by the build sandbox), `verify.log` and the review feedback between them. Before qwen runs, it checks that the build sandbox gets `Blocked by local rule` from `api.anthropic.com`, and refuses otherwise.
+
+The driver runs **detached on the Mac** (log in `~/.cache/ralph-sandbox/<owner>-<repo>-<issue>.log`). Closing the terminal or Ctrl-C stops only the following, never the run; a sleeping Mac pauses the sandboxes too. Calling `sandbox.sh` again for the same ticket follows a run that is still going and prints its log from the start; when it is done, it prints the result (exit code, PR URL).
 
 ## One-time setup (owner)
 
@@ -52,6 +57,7 @@ Never run `sbx setup` in the owner's shell: it imports `GH_TOKEN`, which the own
 - sbx stops a sandbox 30 s after its last client session disconnects, and that kills every process in it. This happened to the first #79 run. The mixin therefore declares `long-running@1`, and the launcher detaches the run (`setsid nohup`). `make sandbox-e2e` checks that a detached process survives 40 s without a client.
 - A sandbox gets its own resources (default 8 CPU, 8 GiB), separate from the colima VM. On a 16 GB Mac a run plus colima is tight.
 - `make sandbox-e2e` can fail the two `pi -p` probes (qwen: "nothing (timeout?)", Opus: "nothing") right after starting the model or finishing the Anthropic login; a rerun minutes later passed, and the same calls in a fresh sandbox answered in 1–3 s (2026-12-07). The probes drop pi's stderr, so the cause is not visible; rerun before debugging. One cause is confirmed (2026-12-11): the e2e ran while a ralph run was active, with qwen busy on the HP-ZGX and making its own Opus calls (#149); the rerun with the sandbox idle was green. Run `make sandbox-e2e` only while no ralph run is active.
+- The proxy injects the owner's Anthropic login into **every** request to `api.anthropic.com`, even one without credentials (curl with no auth got `200`, 2026-12-11). Hiding pi's `auth.json` therefore keeps nothing from qwen. In the #129 run qwen called Opus itself about 7 times to regenerate the hidden checks (#149). Only network policy separates them: a sandbox-scoped deny (`sbx create --deny-network`) overrides the global allow, and wildcards (`*.anthropic.com`) work.
 - `pi -p` stores every session under `~/.pi/agent/sessions/` in the sandbox (refine, qwen and Opus runs alike), readable by any later process of the `agent` user. Anything qwen must not see (hidden checks) runs with `--no-session`.
 - A new mixin version needs a new sandbox. `sandbox.sh` recreates the sandbox when `sandbox/ralph/` changes.
 
@@ -83,4 +89,5 @@ Never run `sbx setup` in the owner's shell: it imports `GH_TOKEN`, which the own
 | 2026-12-07 | #110 (Opus review stage) merged (PR #128): red hidden check counts as fail, PR only on pass, fail → feedback + fresh MAX iters, 2 rounds then ready-for-human, review error exit 5. Real review of the diff in the sandbox: 44 s, all AC pass. The review itself flagged #129 (128 KiB prompt limit) and #130 (verdict parser vs Markdown); both confirmed and filed | agent |
 | 2026-12-07 | #112 run died on an Anthropic 429 during refine; refine.sh read it as a missing verdict and labelled ready-for-human after 3 attempts (#131, ticket relabelled back). Refine is also a leak site: `pi -a -p --name` stores refine sessions readable by qwen, not fixed yet. The quota stayed exhausted (#113 attempt, 14:2x): every run needs Opus, so sandbox work stops until the quota resets | agent |
 | 2026-12-07 | #113 (infra error on unreachable model) merged (PR #136): provider precheck + pi stderr capture, connection error → exit 2 without labels. Review added `ralph_issue_comments` (refine sends only the newest 10 comments): the mission grew with every run's comments and refine kept re-sending its own replies, which burn quota and are readable by qwen via pi sessions | agent |
+| 2026-12-11 | qwen gets no Anthropic access (#149, option A): two sandboxes per target, qwen in `-build` with the Anthropic hosts denied, Opus in the target's sandbox; the driver on the Mac runs one phase at a time. Validated: `make sandbox-e2e` with build-sandbox probes, `test-sandbox-driver.sh` (all phase paths), a real run (scratch #151 → PR #152) and the single-process mode (scratch #153 → PR #154) | owner + agent |
 | 2026-12-07 | #114 (link split children) merged (PR #139, two qwen iterations). The hidden-check red on AC3 was real, not false: the ticket says a child of a blocked ticket starts blocked, the first implementation inherited only without own blockers. qwen fixed it itself in iter 2 (unconditional inheritance, hardened `Blocked by:` parser). The orchestrator killed the run between iters, so the review was manual: 7/7 Verify green, test-link-split ok | agent |

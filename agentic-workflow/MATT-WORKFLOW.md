@@ -117,7 +117,7 @@ The kanban card is moved manually — this repo has no `move-issue.sh`.
 agentic-workflow/ralph/sandbox.sh <owner/repo> <issue-number> [max-iters]
 ```
 
-It starts the target's sandbox (`ralph-<owner>-<repo>`) or creates it, clones or fetches the base and the target inside, runs `refine.sh` and then `pi-afk.sh`, and exits with the loop's code. On green, the PR URL is the last line on stdout. The sandbox is kept between runs and recreated when `sandbox/ralph/` changes. Prerequisite: `make sandbox-e2e` green (sbx set up, bot token, Anthropic subscription bound, HP-ZGX tunnel up). `RALPH_BASE_REF=<branch>` runs the scripts from a base branch instead of its default branch.
+It starts the target's two sandboxes or creates them: `ralph-<owner>-<repo>` for Opus and `ralph-<owner>-<repo>-build` for qwen, which cannot reach Anthropic (#149). Inside each it clones or fetches the base and the target, then runs `refine.sh` and the phases of `pi-afk.sh` (build with qwen, judge with Opus, re-refine) one at a time from a detached driver on the Mac, and exits with the loop's code. On green, the PR URL is the last line on stdout. The sandbox is kept between runs and recreated when `sandbox/ralph/` changes. Prerequisite: `make sandbox-e2e` green (sbx set up, bot token, Anthropic subscription bound, HP-ZGX tunnel up). `RALPH_BASE_REF=<branch>` runs the scripts from a base branch instead of its default branch.
 
 #### Parallel runs
 
