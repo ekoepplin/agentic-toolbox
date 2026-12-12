@@ -35,6 +35,8 @@
 #             $STATE/verify.log. 0 pass + PR · 1 fail ($STATE/feedback.md
 #             written; at RALPH_REVIEWS=1 handed to the owner) · 5 as above.
 #   rerefine  Opus re-refines once. 0 new plan · 1 · 2 · 4 as above.
+#   check     exits 0 when the plan is usable (ralph_require_plan), 2
+#             otherwise; sandbox.sh skips refine on 0 (#99).
 #
 # See lib.sh and docs/harnesses/pi-agent-harness/ralph-on-pi.md.
 set -euo pipefail
@@ -55,8 +57,8 @@ if [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]]; then
 fi
 PHASE="${RALPH_PHASE:-all}"
 case "$PHASE" in
-  all | build | judge | rerefine) ;;
-  *) echo "error: RALPH_PHASE must be one of: all, build, judge, rerefine (got '$PHASE')" >&2; usage ;;
+  all | build | check | judge | rerefine) ;;
+  *) echo "error: RALPH_PHASE must be one of: all, build, check, judge, rerefine (got '$PHASE')" >&2; usage ;;
 esac
 # Validate the flags forwarded to pi-once.sh once, before any iteration: a
 # bad flag must stop the loop, not burn every iteration on a usage error.
@@ -267,6 +269,11 @@ rerefine() {
 }
 
 case "$PHASE" in
+  check)
+    ralph_require_plan "$ISSUE"
+    echo "ralph-pi: #$ISSUE has a stamped, unchanged, fresh plan" >&2
+    exit 0
+    ;;
   build)
     if [[ "${RALPH_CONTINUE:-0}" == 1 ]]; then
       # After a failed review: same plan snapshot, feedback from the judge.

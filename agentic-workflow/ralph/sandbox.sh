@@ -4,7 +4,10 @@
 # Opus judges, and the bot opens a PR; nothing runs on the Mac and no Mac
 # folder is mounted (docs/adr/0005-ralph-runs-in-a-mountless-sandbox.md).
 #
-#   sandbox.sh <owner/repo> <issue-number> [pi-afk args, e.g. max-iters]
+#   sandbox.sh <owner/repo> <issue-number> [--refine] [pi-afk args, e.g. max-iters]
+#
+# A ticket with a usable stamped plan skips refine (the check phase, same plan
+# conditions the execution loop checks); --refine forces a fresh refine.
 #
 # Two sandboxes per target repo, kept between runs (Docker cache, clones),
 # both built from the built-in `shell` workload plus the ralph mixin
@@ -37,7 +40,7 @@
 # Portable to macOS's stock bash 3.2.
 set -euo pipefail
 
-usage() { echo "Usage: $0 <owner/repo> <issue-number> [pi-afk args]" >&2; exit 2; }
+usage() { echo "Usage: $0 <owner/repo> <issue-number> [--refine] [pi-afk args]" >&2; exit 2; }
 TARGET="${1:-}"; ISSUE="${2:-}"
 [[ "$TARGET" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$ISSUE" =~ ^[0-9]+$ ]] || usage
 shift 2
@@ -84,7 +87,10 @@ fi
 # --- Driver (detached). ---
 mkdir -p "$RUNS"
 trap 'echo $? > "$RUNS/$KEY.rc"' EXIT
-PI_ARGS=("$@")
+force=0; PI_ARGS=()
+for a in "$@"; do
+  if [[ "$a" == --refine ]]; then force=1; else PI_ARGS+=("$a"); fi
+done
 
 command -v sbx >/dev/null || die "sbx not found (brew install docker/tap/sbx) — not running anything on the Mac"
 # sbx builds local kits with the host's buildx; colima's default driver
@@ -199,8 +205,12 @@ BASE_SHA="$(sbx exec "$NAME" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE
   || die "cannot resolve the base scripts' commit (${RALPH_BASE_REF:-HEAD})"
 say "$TARGET#$ISSUE: Opus in $NAME, qwen in $BUILD, base scripts at ${BASE_SHA:0:7}"
 
-rc=0; phase "$NAME" refine || rc=$?
-[[ $rc -eq 0 ]] || exit "$rc"
+if [[ $force -eq 0 ]] && phase "$NAME" check; then
+  say "skipped refine: #$ISSUE carries a stamped, unchanged, fresh plan (--refine forces a new one)"
+else
+  rc=0; phase "$NAME" refine || rc=$?
+  [[ $rc -eq 0 ]] || exit "$rc"
+fi
 round=1; reviews=0; fresh=0; cont=0
 while :; do
   rc=0
