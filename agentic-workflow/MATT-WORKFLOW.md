@@ -163,6 +163,8 @@ After a green Verify (with at least one commit), two Opus gates run before the P
 
 Opus never implements on this path: it re-refines the issue, writes the hidden checks and reviews, and commits nothing. The Claude Code variant (`once.sh` / `afk.sh`) is unchanged.
 
+**TDD contract.** Refine (`prompt-refine.md`) plans, for every behavioural acceptance criterion, a committed test at a seam from the spec's "Testing Decisions" (or the repo's test layout), lists it in the files block (` (new)` when new) and gives it a Verify line; doc/config-only criteria and repos without a test framework keep plain checks. qwen gets `/skill:tdd` by reference and commits the failing test before the implementation (`prompt-pi.md`). After every iteration the red → green gate (`ralph_red_green` in `lib.sh`) takes each files-block entry marked ` (new)` whose path looks like a test (a `test/`, `tests/` or `spec/` directory, or a basename `test[-_]*`, `*_test.*`, `*.test.*`, `*.spec.*`), copies only that file onto the merge-base, and runs the Verify lines that name it: at least one must fail there, else the run is red ("the test proves nothing"); a test no Verify line names is red too. With no new test file planned the gate is skipped. Green at the head stays Verify's job. Deviation D4 in `UPSTREAM-DEVIATIONS.md`.
+
 Backends map to pi providers: `vllm` → `vllm-hpzgx/<model>` (default `qwen`), `llamacpp` → `llamacpp-hpzgx/<model>` (default `flint`), `anthropic` → `anthropic/<model>` (`--model` required). Plan format, gates and launch flags in detail: `docs/harnesses/pi-agent-harness/ralph-on-pi.md`.
 
 ## 6. Retro — `/retro`

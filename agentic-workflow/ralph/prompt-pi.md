@@ -22,6 +22,8 @@ Read the files the plan lists. Read the target repo's project instructions named
 
 Complete the steps of the plan. Do not refactor adjacent code, do not bundle other issues' work, do not "improve" things that aren't broken.
 
+When the plan lists a new test file, work test-first with `/skill:tdd`: commit the failing test first, before the implementation, in its own commit; then commit the implementation that makes it pass. The harness checks that each new planned test fails on base + test alone.
+
 # FEEDBACK LOOP
 
 Run the `## Verify` commands yourself before committing, and fix anything red. If a `# PREVIOUS ITERATION` section appears below, the loop already ran them on your last commit and they failed: fix that cause first.
