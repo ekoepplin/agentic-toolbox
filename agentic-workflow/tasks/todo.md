@@ -1,21 +1,33 @@
-# Handoff: work spec #77 without the owner (state 2026-12-07)
+# Handoff: work spec #77 without the owner (state 2026-12-11)
 
-## Retro (2026-12-07, end of shift) — the owner reads this and `gh issue list --label needs-triage`
+## Retro (2026-12-11) — the owner reads this and `gh issue list --label needs-triage`
 
-- Merged today: #109, #119, #110, #113, #114 (PRs #118, #126, #128, #136, #139). #112 still
-  waiting on Opus quota / #131.
+- Merged today: #149 (two sandboxes, qwen without Anthropic), #146 (create race), #122 (probe
+  error), #129 (128 KiB prompts, PR #148), plus the #77 story update.
+- #149 was a real hole, not a theory: the proxy injects the owner's Anthropic login into *any*
+  request (curl with no auth got 200), so hiding pi's `auth.json` kept nothing from qwen. In the
+  #129 run qwen called Opus ~7 times to regenerate the hidden checks. Only network policy
+  separates the two; a sandbox-scoped deny overrides the global allow.
+- The e2e failure earlier today was a busy sandbox, not a broken setup: the run overlapped the
+  #129 ralph run. Run `make sandbox-e2e` only while no ralph run is active.
+- Blocked on Opus quota (429): #147, #112, #143, and any run needing refine or review.
+  Open backlog then: #108, #99, #95, #94/#86 (parents).
+- Known rough edge: `test-long-prompt.sh` fails on the Mac (BSD grep OOM on its 200 KiB payload),
+  passes under the sandbox's GNU grep. Worth its own ticket.
+
+Open owner decisions: none.
+
+## Retro (2026-12-07, end of shift)
+
+- Merged then: #109, #119, #110, #113, #114 (PRs #118, #126, #128, #136, #139).
 - #114's hidden-check red was real (AC3: inherit parent's blockers unconditionally); qwen
   self-fixed it in iteration 2 — the mechanism caught a spec misread, not a false alarm.
   Earlier guess of "false alarm" was wrong.
 - Quota 429s still limit Opus use; #131 (transport failure = plan rejection, no back-off) is
   the fix. Sessions leak: refine and review `pi -a` runs write session files readable by qwen
   (hidden checks already `--no-session`).
-- Inbox: #122 (e2e hides pi's stderr), #129 (128 KiB prompt limit), #130 (verdict parser vs
-  Markdown), #131 (429 back-off / infra error).
-- Next when quota allows: #112 docs, then #86/#85 close-out + retro, then #94, #98, #96, #99,
-  #95, #108.
-
-Open owner decisions: none.
+- Inbox then (all since merged): #122 (e2e hides pi's stderr), #129 (128 KiB prompt limit),
+  #130 (verdict parser vs Markdown), #131 (429 back-off / infra error).
 
 GitHub issues are the source of truth; this file only says where to pick up.
 Background: `docs/harnesses/sandbox.md` (decision log),
