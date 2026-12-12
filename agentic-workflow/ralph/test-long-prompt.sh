@@ -87,8 +87,11 @@ rm -f "$PI_IN"
   ralph_opus_hidden "$(printf '## Acceptance criteria\n\n- [ ] HIDDEN-MARK %s\n' "$big")" "$base" "$tmp/out"
 ) || true
 check hidden "$(head -n1 "$here/prompt-hidden.md")" '## Acceptance criteria' HIDDEN-MARK
-# the ticket's AC line must arrive whole, newline included
-{ grep -qxF -- "- [ ] HIDDEN-MARK $big" "$PI_IN" && [[ -z "$(tail -c1 "$PI_IN")" ]]; } \
+# the ticket's AC line must arrive whole, newline included. Found by its
+# short marker and compared in bash: a grep with the 200 KiB line as its
+# pattern runs BSD grep (macOS) out of memory (#158).
+n="$(grep -nF -m1 -- HIDDEN-MARK "$PI_IN" | cut -d: -f1)" || true
+{ [[ -n "$n" && "$(sed -n "${n}p" "$PI_IN")" == "- [ ] HIDDEN-MARK $big" ]] && [[ -z "$(tail -c1 "$PI_IN")" ]]; } \
   || { echo "hidden: AC section did not arrive whole (trailing newline stripped)" >&2; fails=$((fails + 1)); }
 
 # site 3: refine.sh — a 200 KiB ticket body in the mission
