@@ -38,6 +38,10 @@ Rules the harness checks (it rejects the plan otherwise):
 - Size limit (in the MISSION line): over it, do not write a plan — split the ticket (below).
 - Verify uses only gates that run inside a workbench: `make check`, `make -o image probe`, `bash .devcontainer/scripts/probe-dock.sh`, plain shell checks. Never `make image`, `make probe`, `make probe-dock`, `make dock-e2e` or `docker compose`.
 
+# TESTS (TDD contract)
+
+For each acceptance criterion that describes behaviour, the plan requires a committed test at a seam taken from the spec's "Testing Decisions" (or, without one, from the repo's existing test layout). Put that test file in the files block, marked ` (new)` when it is new, and give it a Verify line that runs that test, plus a Verify line that runs the repo's existing suite. Only doc-only or config-only criteria, and repos without a test framework, may keep plain check commands. Why: each ticket leaves a regression test behind, and the harness's red → green gate (`ralph_red_green`, #142) checks that every new planned test fails on base + test alone — a test that already passes there proves nothing and the run is red.
+
 # VERDICT
 
 End your reply with exactly one of these lines:

@@ -227,6 +227,12 @@ The Claude Code variant (`once.sh` / `afk.sh`) is unchanged.
 `ralph_gh` runs every `gh` call through `as-bot`, because plain `gh` is not
 logged in inside a workbench.
 
+### TDD contract
+
+- **Refine:** for every behavioural acceptance criterion the plan names a committed test at a seam from the spec's "Testing Decisions" (or the repo's test layout), lists it in the files block (` (new)` when new) and runs it plus the existing suite in Verify. Doc/config-only criteria and repos without a test framework keep plain checks.
+- **qwen:** `prompt-pi.md` references `/skill:tdd` by name (its rules are not restated, ADR 0006) and asks for the failing test to be committed before the implementation.
+- **Red → green gate:** after every iteration, next to `ralph_scope_gate`, `ralph_red_green` (`lib.sh`) checks each files-block entry marked ` (new)` whose path looks like a test — a `test/`, `tests/` or `spec/` directory, or a basename `test[-_]*`, `*_test.*`, `*.test.*`, `*.spec.*`. In a detached worktree at the merge-base with only that file copied in, it runs every Verify line containing the file's path; at least one must fail, else the log says "the test proves nothing" and the iteration is red. No Verify line naming the file is red too. No new test file planned → `red-green gate: no new test file planned — skipped`. Green at the head is `ralph_verify`'s job.
+
 ### Refine — `refine.sh` (Opus)
 
 `refine.sh <N> [--model PROVIDER/ID]` (default `$RALPH_REFINE_MODEL`, else
