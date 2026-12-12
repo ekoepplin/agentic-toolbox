@@ -338,6 +338,35 @@ $(ralph_hidden_cmds "$(cat "$3")")
 EOF
 }
 
+# ralph_opus_hint <body> <hidden-file> <hidden-log> <ref> <out> — when the
+# hidden checks are red, asks Opus (Opus sandbox, #149) for one hint line per
+# failing criterion: `AC<n>: <what is missing>`, so qwen never has to guess
+# what a criterion means. Opus gets the failing criteria (their commands and
+# the branch diff) and the acceptance criteria — prompt-hint.md forbids the
+# how. Writes the usable `AC<n>: ...` lines to <out>, dropping any line that
+# quotes a failing check's command verbatim (the criterion line stays). The
+# prompt goes in on stdin, not as an argument (MAX_ARG_STRLEN, see
+# ralph_review); --no-session: the answer must not land where qwen reads it.
+# Returns 1 when pi fails or no usable line survives — the caller falls back
+# to criterion-only feedback.
+ralph_opus_hint() {
+  local ac failing diff reply
+  ac="$(printf '%s\n' "$1" | awk '/^## / { keep = ($0 ~ /^## Acceptance criteria[[:space:]]*$/) } keep')"
+  # Each FAILED log line followed by its command (both files hold one line
+  # per hidden check, in the same order).
+  failing="$(paste -d '\n' "$3" <(ralph_hidden_cmds "$(cat "$2")") | grep -A1 'FAILED$' | grep -v '^--$' || true)"
+  diff="$(git -C "$PROJECT_ROOT" diff "origin/$DEFAULT_BRANCH...$4")" || return 1
+  reply="$(printf '%s\n\n# FAILED HIDDEN CHECKS\n\n%s\n\n# ACCEPTANCE CRITERIA\n\n%s\n\n# DIFF\n\n%s\n' \
+    "$(cat "$RALPH_DIR/prompt-hint.md")" "$failing" "$ac" "$diff" \
+    | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --no-session --model "${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" --no-tools)" || return 1
+  # Keep only the `AC<n>: ...` lines, minus any that contain a failing check's
+  # command verbatim (the trailing `# AC<n>` tag is not part of the command).
+  printf '%s\n' "$reply" | grep -E '^AC[0-9]+: .+' \
+    | grep -vF -f <(grep -v 'FAILED$' <<<"$failing" | sed -E 's/[[:space:]]*#[[:space:]]*(AC[0-9]+[[:space:],]*)+$//') \
+    > "$5" || true
+  [[ -s "$5" ]]
+}
+
 # ralph_review <issue> <ref> <verify-log> <out> — Opus reviews the branch
 # before any PR: read-only pi (read,grep,find,ls — no edit, write, bash) in a
 # clean, detached worktree at <ref>. The prompt is /skill:code-review, the

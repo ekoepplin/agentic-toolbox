@@ -1,0 +1,1 @@
+Hidden checks failed on a branch. For each failing criterion below, write one line `AC<n>: <what is missing>` that says what the change still lacks, in terms of the ticket. Never say how it is checked: no command, no file pattern, no exact string from a check. Reply with those lines only, nothing else.
