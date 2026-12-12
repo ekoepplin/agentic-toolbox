@@ -150,6 +150,8 @@ A split ticket stays open as the parent of its children: `refine.sh` links them 
 
 `pi-afk.sh` refuses (exit 2) an unstamped, edited or stale plan, then loops: qwen commits in its own worktree `~/.cache/ralph/<owner>-<repo>/issue-<N>` on branch `ralph/issue-<N>` (override the location with `RALPH_WORKTREES`); after each iteration the harness runs the Verify commands in a clean checkout of the branch plus a scope gate (only planned files changed). Red output feeds the next iteration.
 
+After a green Verify (with at least one commit), two Opus gates run before the PR opens. **Hidden checks:** Opus writes 1–3 fresh commands as one `## Hidden checks` section (`ralph_opus_hidden`, `prompt-hidden.md`, `pi --no-session`), from the acceptance criteria only, in a read-only checkout at the plan's base; they go to a temp file deleted after the run, so they are never in the issue, the plan stamp or qwen's mission. The loop runs them at the branch head; a red one counts as a review fail, and qwen's feedback names only the criterion (`hidden check for AC<n>: FAILED`, plus at most one Opus hint line per criterion), never the command. **Review** (only when the hidden checks are green): Opus runs `/skill:code-review` by reference, read-only (tools read, grep, find, ls), on the ticket, the Verify log and the diff, and ends with one `AC<n>: pass|fail` line per criterion and a final `RALPH-REVIEW: pass` or `RALPH-REVIEW: fail`. `fail` goes back to qwen as feedback; still failing after 2 review rounds, the last review is commented and the ticket gets `ready-for-human` (exit 1). `pass` → the loop pushes the branch and opens the PR, with the review in its body. No valid hidden-check answer, a failed review call or no `RALPH-REVIEW:` line is a review error (exit 5, PR not opened). The loop never merges: after a `pass`, the orchestrating Opus session merges (decision 2026-12-06, PR #111; script: #108).
+
 | Exit | Meaning |
 |---|---|
 | `0` | green — branch pushed, PR open, awaiting review |
@@ -157,8 +159,9 @@ A split ticket stays open as the parent of its children: `refine.sh` links them 
 | `2` | refused (no/edited/stale plan, no bot identity, bad flags) or model unreachable (pi connection error, or the qwen `/models` precheck failed; labels and plan untouched) |
 | `3` | green without any commit — the plan's Verify does not fail on the base; re-refine |
 | `4` re-refine split | the re-refine split the ticket into child tickets, commented on the parent — run the children |
+| `5` | review error — hidden checks unavailable (Opus gave no valid `## Hidden checks` section) or the review failed (pi error, no `RALPH-REVIEW:` line); nothing pushed |
 
-Opus never implements on this path: it only re-refines the issue and commits nothing. The Claude Code variant (`once.sh` / `afk.sh`) is unchanged.
+Opus never implements on this path: it re-refines the issue, writes the hidden checks and reviews, and commits nothing. The Claude Code variant (`once.sh` / `afk.sh`) is unchanged.
 
 Backends map to pi providers: `vllm` → `vllm-hpzgx/<model>` (default `qwen`), `llamacpp` → `llamacpp-hpzgx/<model>` (default `flint`), `anthropic` → `anthropic/<model>` (`--model` required). Plan format, gates and launch flags in detail: `docs/harnesses/pi-agent-harness/ralph-on-pi.md`.
 
