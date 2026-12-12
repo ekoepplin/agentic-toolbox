@@ -35,7 +35,7 @@ while [[ "$1" == -* ]]; do
 done
 sb="$1"; shift
 case "$*" in
-  "curl "*) [[ -n "${STUB_OPEN:-}" ]] && echo '{"data":[]}' || echo "Blocked by local rule for api.anthropic.com:443"; exit 0 ;;
+  *"api.anthropic.com"*) [[ -n "${STUB_OPEN:-}" ]] && echo '{"data":[]}' || echo "Blocked by local rule for api.anthropic.com:443"; exit 0 ;;
   "sh -c echo "*|"cat /home/agent/.ralph-kit") exit 0 ;;
 esac
 if [[ "$3" == *RALPH_PHASE* ]]; then
