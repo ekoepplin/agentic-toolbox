@@ -30,6 +30,9 @@ services:
       # Staged read-only; the dock step seeds /home/node/.claude.json from it
       # (avoids racing with the Mac's Claude Code).
       - ${HOME}/.claude.json:/tmp/claude.json.host:ro
+      # Staged read-only; the dock step mirrors its providers into the
+      # container's pi config (loopback → host.docker.internal).
+      - ${HOME}/.pi/agent/models.json:/tmp/pi-models.json.host:ro
       # Staged SSH authorized_keys; the dock step syncs it into
       # /home/node/.ssh/ (the bind mount has wrong ownership for sshd).
       - ${HOME}/.ssh/container_authorized_keys:/tmp/container_authorized_keys
