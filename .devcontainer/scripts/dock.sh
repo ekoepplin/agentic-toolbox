@@ -12,8 +12,9 @@
 #      mounted base (--plugin-dir), so shipped skills are invocable as
 #      /agentic-toolbox:<name>.
 #   4. pi — container-local ~/.pi/agent/ config: the container-specific model
-#      provider (host.docker.internal, seeded, never bind-mounted) and the
-#      base's skill paths.
+#      provider (host.docker.internal, seeded, never bind-mounted), the Mac's
+#      own providers mirrored from the staged models.json (loopback rewritten
+#      to host.docker.internal), and the base's skill paths.
 #   5. GitHub Copilot CLI — container-local ~/.copilot/skills/ links to every
 #      shipped and vendored skill.
 #   6. Bot identity — compose's BOT_*/PI_* persisted to ~/.config/as-bot.env
@@ -96,7 +97,10 @@ done
 # ── 4. pi harness adapter ────────────────────────────────────────────────────
 # Container-specific config, seeded (never bind-mounted from the host — the
 # host's models.json points at localhost; inside the container the tunnel is
-# only reachable via host.docker.internal). Both files are upserted in place:
+# only reachable via host.docker.internal). The host's models.json is staged
+# read-only at /tmp/pi-models.json.host; its providers are mirrored on every
+# start with loopback baseUrls rewritten, so the container's model picker
+# matches the Mac's. Both files are upserted in place:
 # user-added providers / settings keys are preserved, and nothing is rewritten
 # when the content already matches (idempotent no-op).
 PI_AGENT_DIR="$HOME/.pi/agent"
@@ -180,6 +184,42 @@ def seed_models(d):
         ],
     }
     d["providers"] = providers
+    mirror_host_models(providers)
+
+HOST_MODELS = "/tmp/pi-models.json.host"
+
+def mirror_host_models(providers):
+    # Mirror every provider from the Mac's models.json. A loopback baseUrl
+    # (localhost / 127.0.0.1) is the Mac's SSH tunnel, which the container
+    # reaches via host.docker.internal. Models merge by id into a provider of
+    # the same name (the host entry wins), so seeded ids stay pickable.
+    try:
+        with open(HOST_MODELS) as f:
+            host = json.load(f)
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError) as e:
+        print(f"dock: WARNING — cannot mirror {HOST_MODELS}: {e}", file=sys.stderr)
+        return
+    host_providers = host.get("providers") if isinstance(host, dict) else None
+    if not isinstance(host_providers, dict):
+        return
+    for name, hp in host_providers.items():
+        if not isinstance(hp, dict):
+            continue
+        hp = json.loads(json.dumps(hp))
+        url = hp.get("baseUrl")
+        if isinstance(url, str):
+            for lo in ("//localhost", "//127.0.0.1"):
+                url = url.replace(lo, "//host.docker.internal", 1)
+            hp["baseUrl"] = url
+        existing = providers.get(name)
+        if isinstance(existing, dict):
+            host_ids = {m.get("id") for m in hp.get("models", []) if isinstance(m, dict)}
+            kept = [m for m in existing.get("models", [])
+                    if isinstance(m, dict) and m.get("id") not in host_ids]
+            hp["models"] = kept + hp.get("models", [])
+        providers[name] = hp
 
 def seed_settings(d):
     d.setdefault("defaultProvider", "vllm-hpzgx")

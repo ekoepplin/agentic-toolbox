@@ -56,6 +56,36 @@ pi --list-models | grep -qE '^llamacpp-hpzgx\s+flint\s' \
   || { echo "FATAL: pi does not list the seeded llamacpp-hpzgx/flint model"; exit 1; }
 echo "pi: model-list probe passed (vllm-hpzgx/qwen, llamacpp-hpzgx/flint)"
 
+# ── pi: the host's models.json is mirrored (loopback → host.docker.internal) ─
+if [ -f /tmp/pi-models.json.host ]; then
+  python3 - /tmp/pi-models.json.host "$HOME/.pi/agent/models.json" <<'PY'
+import json, sys
+host = json.load(open(sys.argv[1])).get("providers", {})
+mine = json.load(open(sys.argv[2])).get("providers", {})
+for name, hp in host.items():
+    cp = mine.get(name)
+    if not cp:
+        sys.exit(f"FATAL: host provider {name} not mirrored")
+    if "//localhost" in cp.get("baseUrl", "") or "//127.0.0.1" in cp.get("baseUrl", ""):
+        sys.exit(f"FATAL: {name} baseUrl still loopback: {cp['baseUrl']}")
+    ids = {m["id"] for m in cp.get("models", [])}
+    for m in hp.get("models", []):
+        if m["id"] not in ids:
+            sys.exit(f"FATAL: host model {name}/{m['id']} not mirrored")
+PY
+  listed="$(pi --list-models)"
+  python3 -c '
+import json, sys
+for n, p in json.load(open(sys.argv[1])).get("providers", {}).items():
+    for m in p.get("models", []):
+        print(n, m["id"])
+' /tmp/pi-models.json.host | while read -r prov id; do
+    printf '%s\n' "$listed" | grep -qE "^$prov[[:space:]]+$id[[:space:]]" \
+      || { echo "FATAL: pi does not list mirrored host model $prov/$id"; exit 1; }
+  done
+  echo "pi: host models.json mirrored and listed"
+fi
+
 # ── pi: deterministic skill expansion ───────────────────────────────────────
 # get_commands lists every /skill:name command pi would expand — the expansion
 # table itself, no LLM involved. -a trusts the project (the vendored set in

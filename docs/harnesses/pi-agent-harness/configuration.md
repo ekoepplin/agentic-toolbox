@@ -44,21 +44,24 @@ The dock seed is an **idempotent upsert** (`dock.sh`, `seed_models` /
 added untouched. It rewrites the file only when the content actually changes, so
 re-docking is a no-op when already in sync.
 
-Because the seed *always* re-asserts the block it owns, a provider you want in
-the workbench must be added to the seed function — otherwise a fresh container
-simply won't have it. To add a new provider or model to the workbench:
+### Host models are mirrored
 
-1. Edit `seed_models` (or `seed_settings`) in
-   `.devcontainer/scripts/dock.sh`. Add your provider to the `providers` dict
-   using **`host.docker.internal`** in the `baseUrl`, not `localhost`.
-2. Mirror the same entry into the host's `~/.pi/agent/models.json` (with
-   `localhost`) if you also want it when running pi outside the container.
-3. Re-dock (`make dock HOST=<path>`, or restart the workbench) — the upsert
-   writes the new block and reports `models.json updated`.
+The compose file stages the Mac's `~/.pi/agent/models.json` read-only at
+`/tmp/pi-models.json.host`. On every start `dock.sh` (`mirror_host_models`)
+copies each of its providers into the container config, rewriting a
+`localhost` / `127.0.0.1` `baseUrl` to `host.docker.internal`. Models merge by
+`id` into a provider of the same name (host entry wins), so the seeded
+`vllm-hpzgx/qwen` default stays. The container's model picker therefore matches
+the Mac's: to add a model, add it to the host's `models.json` and restart the
+workbench (or re-run `dock.sh`).
 
-Keep the two in sync deliberately: the only intended difference between the host
-entry and the seeded entry is the `baseUrl` host (`localhost` vs
-`host.docker.internal`).
+The host file must exist before `docker compose up` — Docker creates a missing
+bind source as an empty directory. A provider removed on the Mac stays in the
+container config until the container is recreated.
+
+The seed in `seed_models` remains the fallback for workbenches without the
+staged file (older compose files), and the `qwen` default `seed_settings` points
+at.
 
 ## Related config
 
