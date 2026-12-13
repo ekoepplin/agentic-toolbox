@@ -1,4 +1,17 @@
-# Handoff: work spec #77 without the owner (state 2026-12-11)
+# Handoff: work spec #77 without the owner (state 2026-12-13)
+
+## Retro (2026-12-13) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged today: #148 (128 KiB prompts, PR #148), #150 (e2e gotcha), #156 (#146 create race + #122 probe error), #157 (todo handoff), #159 (GLOSSARY + ralph-on-pi two sandboxes), #160 (#158 test-long-prompt Mac fix), #161 (#147 hidden-check hints + fresh branch), #162 (#112 docs), #163 (docs: push before judge), #164 (#143 TDD prompts + docs), #165 (pi-mirror-host-models).
+- Closed: #85, #86, #94, #96, #151, #153 (not planned / overtaken / done).
+- #147 fixed the hidden-check feedback: Opus writes one hint line per failing criterion (never the command), and a changed plan drops the branch. Both doc tickets (#112, #143) that had failed twice now passed on Qwen's first iteration.
+- #143 added the TDD contract: refine plans a committed test at an agreed seam for every behavioural AC, Qwen commits the failing test first, and `ralph_red_green` checks each new test fails on base + test alone.
+- **Critical finding:** the code-review skill is NOT loaded in the sandbox. `.agents/skills/` is gitignored, `~/.agents/` is empty in the sandbox. Pi only expands `/skill:` for skills on disk. So `/skill:code-review` in the review prompt is just text Opus sees and improvises from. The review works because Opus is smart, not because the skill's two-axis structure is followed. This affects #166, #167, #168.
+- Filed #166 (Qwen self-review pass), #167 (paste the code-review skill into the review prompt), #168 (grill phase: Opus stress-tests the plan for unstated assumptions before build).
+- #99 (skip refine when the plan is usable) ran but hit Opus 429 at the judge phase. The branch `ralph/issue-99` is pushed at `28408ed`, Verify green. To resume: `sbx exec ralph-ekoepplin-agentic-toolbox bash -c 'cd ~/repos/ekoepplin-agentic-toolbox && RALPH_PHASE=judge RALPH_REVIEWS=0 agentic-workflow/ralph/pi-afk.sh 99'`.
+- Opus quota recovered around 17:20 UTC after ~45 minutes of 429s. The earlier outage (16:36–17:22) blocked #99's judge and three other runs.
+
+Open owner decisions: none.
 
 ## Retro (2026-12-11) — the owner reads this and `gh issue list --label needs-triage`
 
@@ -48,38 +61,65 @@ otherwise decide with the recommendation, record it, merge.
 
 Start prompt for a new session:
 
-> Read agentic-workflow/tasks/todo.md and continue as the orchestrator for #77.
+```
+Continue the ralph backlog (spec #77). Read the Retro block above, then
+`gh issue list --state open --label ready-for-agent`. Pick the next unblocked
+ticket, run `agentic-workflow/ralph/sandbox.sh ekoepplin/agentic-toolbox <N>`,
+review the PR, merge as datadidact-bot, run the retro, and update this file.
+```
 
-## Before a run
+## Current state (2026-12-13)
 
-No blocker (2026-12-07): the Mac mini's one-time sbx setup is done and
-`make sandbox-e2e` is green. Before each run check: `colima status`, and
-`start-local-setup --status` shows `port 8000 healthy (model: qwen)`; if not,
-`colima start` / `start-local-setup --qwen4`. SSH to the ZGX being up does not
-mean the model is served (container has `restart=no`).
+**Master:** `1a1674a` (Merge pull request #165 from ekoepplin/pi-mirror-host-models).
 
-## Next, in order
+**Open issues (all `ready-for-agent`):**
+- #77 (parent spec)
+- #95 (record each ralph run)
+- #99 (skip refine when the plan is usable) — **partially done**, branch `ralph/issue-99` at `28408ed`, Verify green, judge blocked by Opus 429
+- #108 (orchestrator: work a spec's tickets to done)
+- #166 (Qwen self-review pass in the build sandbox)
+- #167 (paste the code-review skill into the review prompt)
+- #168 (grill phase: Opus stress-tests the plan before build)
 
-1. [x] #109 hidden checks: merged 2026-12-07 (PR #118, one qwen iteration).
-   Review finding: qwen can still read the checks via `gh issue view` and
-   `$STATE/plan.md` -> #119 (needs-triage, owner question).
-2. [x] #119 hidden checks out of qwen's reach: merged 2026-12-07 (PR #126, approach A).
-3. [ ] #110 Opus review stage (unblocked)
-4. [ ] #112 docs for #109/#119/#110 (2026-12-07 run died on an Anthropic 429 before the plan; #131/#113; repeat the run); then close #86 and #85
-   (#85: Opus reviewed and merged instead of the owner; voice start was
-   delegated), run `/skill:retro`
-5. [ ] #113 stop with an infra error when the model is unreachable (blocked by Opus quota; blocked by #131 in spirit)
-6. [ ] #114 refine links split children (sub-issue + blockers). Until it lands,
-   link split children by hand: `docs/agents/issue-tracker.md`
-7. [ ] #94 TDD, #98 parallel runs, then #96 (after #94), #99 (after #98),
-   #95 (after #86), #108 orchestrator script (after #86, #98, #113, #114)
+**Remote branches:**
+- `origin/master` (the only protected branch)
+- `origin/ralph/issue-99` (partially done, judge blocked)
+- `origin/ralph/issue-147` (merged via PR #161)
+- `origin/docs/push-before-judge` (merged via PR #163)
+- `origin/fix/158-long-prompt-mac` (merged via PR #160)
+- `origin/pi-mirror-host-models` (merged via PR #165)
 
-One run at a time until #98 is merged (Opus subscription throttles parallel
-refines; runs share the base checkout).
+**Sandboxes (both running, detached):**
+- `ralph-ekoepplin-agentic-toolbox` (Opus: refine, hidden checks, review)
+- `ralph-ekoepplin-agentic-toolbox-build` (Qwen: implement)
 
-## On another Mac
+**Opus quota:** recovered around 17:20 UTC on 2026-12-13 after ~45 minutes of 429s. The earlier outage blocked #99's judge and three other runs.
 
-The sandbox and its sbx setup are per machine. On a new Mac, first do the
-one-time setup in `docs/harnesses/sandbox.md` (sbx login, policy, bot token
-secret, Anthropic OAuth login, HP-ZGX tunnel on `localhost:8000`), then
-`make sandbox-e2e` must be green before the first run.
+**Critical finding:** the code-review skill is NOT loaded in the sandbox. `.agents/skills/` is gitignored, `~/.agents/` is empty in the sandbox. Pi only expands `/skill:` for skills on disk. So `/skill:code-review` in the review prompt is just text Opus sees and improvises from. The review works because Opus is smart, not because the skill's two-axis structure is followed. This affects #166, #167, #168.
+
+## Next steps
+
+1. **#99 (resume the judge):** the branch is pushed, Verify green. Run:
+   ```bash
+   sbx exec ralph-ekoepplin-agentic-toolbox bash -c 'cd ~/repos/ekoepplin-agentic-toolbox && RALPH_PHASE=judge RALPH_REVIEWS=0 agentic-workflow/ralph/pi-afk.sh 99'
+   ```
+   If the judge passes, review and merge the PR. If it fails, the feedback is in `$STATE/feedback.md` (in the Opus sandbox).
+
+2. **#167 (paste the code-review skill):** the most important fix. The review prompt currently sends `/skill:code-review` as text, but the skill is not loaded. This ticket pastes the SKILL.md content (6721 bytes) into `prompt-review.md` so Opus actually follows the two-axis structure. Run:
+   ```bash
+   agentic-workflow/ralph/sandbox.sh ekoepplin/agentic-toolbox 167
+   ```
+
+3. **#166 (Qwen self-review):** also needs the paste fix (the skill is not loaded). Run after #167.
+
+4. **#168 (grill phase):** new capability, not a fix. Run after #167 and #166.
+
+5. **#108 (orchestrator):** the big one. It turns the manual orchestration into a script. Run after #99.
+
+6. **#95 (record each run):** independent, can run anytime.
+
+## Known rough edges
+
+- **Opus quota:** 429 storms block refine, hidden checks, and review. The e2e model probes also fail during a 429 storm. Check quota before starting a run: `sbx exec ralph-ekoepplin-agentic-toolbox bash -c 'timeout 60 pi -p --model anthropic/claude-opus-5-5 --no-tools --no-session "Say ready" 2>&1 | grep -v -e UNDICI -e trace-warn | tail -1'`. If it returns 429, wait.
+- **test-long-prompt.sh:** fixed on the Mac (#160, PR #160). It now finds the AC line by its marker and compares in bash, not with grep on the 200 KiB line.
+- **Skills not loaded:** the sandbox has no skills on disk. All skill references in prompts (`/skill:code-review`, `/skill:tdd`, `/skill:grilling`) are just text. The model improvises. #167 and #166 fix this by pasting the SKILL.md content.
