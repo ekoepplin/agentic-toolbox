@@ -15,7 +15,7 @@ fail() { echo "test-orchestrate: FAIL: $*" >&2; fails=$((fails + 1)); }
 D=""
 setup() { # fresh case dir with the three stubs
   D="$(mktemp -d)"
-  mkdir -p "$D/st" "$D/cache"
+  mkdir -p "$D/st/open" "$D/st/labels" "$D/st/blk" "$D/st/comment" "$D/st/starts" "$D/st/rc" "$D/st/subs" "$D/st/pr" "$D/cache"
   cat > "$D/gh" <<'STUB'
 #!/bin/bash
 echo "gh $*" >> "$GH_LOG"
@@ -73,7 +73,7 @@ mkdir -p "$ST/starts"
 k=$(( $(cat "$ST/starts/$n" 2>/dev/null || echo 0) + 1 ))
 echo "$k" > "$ST/starts/$n"
 codes="$(cat "$ST/rc/$n" 2>/dev/null || echo 0)"
-code="$(echo $codes | awk -v k="$k" '{ printf "%s", $k <= NF ? $k : $NF }')"
+code="$(echo $codes | awk -v k="$k" '{ printf "%s", (k <= NF) ? $k : $NF }')"
 case "$code" in
   0) echo "https://github.com/o/r/pull/$n"; exit 0 ;;
   2) echo "gh: 429 Too Many Requests" >&2; exit 2 ;;
@@ -85,15 +85,14 @@ STUB
   : > "$D/gh.log"
 }
 issue() { # n [labels] — open, or ready-for-agent with labels
-  mkdir -p "$D/st/labels"
   touch "$D/st/open/$1"
   echo "${2:-ready-for-agent}" > "$D/st/labels/$1"
 }
-closed() { touch "$D/st/open/$1"; rm -f "$D/st/labels/$1"; }
+closed() { rm -f "$D/st/open/$1"; }
 blk() { echo "$2" > "$D/st/blk/$1"; }          # candidate blockers, one per line
 subs() { printf '%s\n' "$2" > "$D/st/subs/$1"; } # sub-issue numbers of a spec
 rc() { echo "$2" > "$D/st/rc/$1"; }
-comment() { mkdir -p "$D/st/comment"; printf '%s\n' "$2" > "$D/st/comment/$1"; }
+comment() { printf '%s\n' "$2" > "$D/st/comment/$1"; }
 mkpr() { # n [verdict] [head] [failing-checks]
   mkdir -p "$D/st/pr/$1"
   printf 'RALPH-REVIEW: %s\n' "${2:-pass}" > "$D/st/pr/$1/body"
@@ -112,8 +111,8 @@ run_orch() { # <spec> — runs orchestrate.sh; result in $RC, output in $D/out
     MAKE_E2E_RC="$E2E_RC" \
     bash "$ORCH" o/r "$1" > "$D/out" 2> "$D/err" || RC=$?
 }
-ln() { grep -nF "$1" "$D/gh.log" | head -n1 | cut -d: -f1; }   # first line no.
-count() { grep -cF "$1" "$D/gh.log" || true; }
+ln() { grep -nF -e "$1" "$D/gh.log" | head -n1 | cut -d: -f1; }   # first line no.
+count() { grep -cF -e "$1" "$D/gh.log" || true; }
 report() { cat "$D/cache/orchestrate-o-r-$1.md"; }
 
 [[ -f "$ORCH" ]] || { echo "test-orchestrate: FAIL: $ORCH missing" >&2; exit 1; }
@@ -223,7 +222,7 @@ run_orch 10
 report 10 | grep -q 'skipped #1 (exit 7)' || fail "g-7: #1 not named as skipped"
 
 setup
-issue 1; subs 10 1; rc 1 "2 0"
+issue 1; subs 10 1; rc 1 "2 0"; mkpr 1
 run_orch 10
 [[ "$(count 'start 1')" -eq 2 ]] || fail "g-2: $(count 'start 1') starts, want 2 (one restart)"
 [[ "$(count 'gh pr merge ')" -eq 1 ]] || fail "g-2: not merged after the restart"
