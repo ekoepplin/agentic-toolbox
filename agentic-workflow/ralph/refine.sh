@@ -7,6 +7,7 @@
 # output, at most twice, then the ticket goes to the owner (ready-for-human).
 # A plan over the size limit must be split into child tickets instead; a
 # ticket whose runtime gate only runs on the Mac goes to the owner at once.
+# RALPH_REFINE_STAMP=0 leaves a green plan unstamped for grill.sh to stamp.
 #
 # Run it from the root of the target repo, like pi-afk.sh.
 #
@@ -218,6 +219,10 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
       plan_gates "$(ralph_issue_body "$ISSUE")" "$base" "$LOG" || rc=$?
       [[ $rc -ne 3 ]] || to_owner "its runtime gate only runs on the Mac"
       if [[ $rc -eq 0 ]]; then
+        if [[ "${RALPH_REFINE_STAMP:-1}" == 0 ]]; then
+          echo "refine: #$ISSUE: plan gates green — left unstamped (RALPH_REFINE_STAMP=0); grill.sh stamps it" >&2
+          exit 0
+        fi
         "$RALPH_DIR/plan-stamp.sh" "$ISSUE"
         exit 0
       fi ;;
