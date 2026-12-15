@@ -14,6 +14,15 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 
 printf '#!/bin/bash\nexit 0\n' > "$tmp/bin/docker"
+# sandbox.sh reads the target's default branch to pin its clone (#176).
+cat > "$tmp/bin/gh" <<'GHESTUB'
+#!/bin/bash
+case "$*" in
+  "repo view"*) echo master ;;
+  *) exit 0 ;;
+esac
+GHESTUB
+chmod +x "$tmp/bin/gh"
 # sbx: no sandbox exists at first (so both are created); phases take their
 # exit code from $STUB_SEQ ("phase:rc ..."), in order; every call is logged.
 cat > "$tmp/bin/sbx" <<'STUB'

@@ -138,11 +138,13 @@ review the PR, merge as datadidact-bot, run the retro, and update this file.
 
 ## Next steps
 
-1. **#99 (resume the judge):** the branch is pushed, Verify green. Run:
+1. **#99 (resume the judge):** the branch is pushed, Verify green. Resume it through the launcher:
    ```bash
-   sbx exec ralph-ekoepplin-agentic-toolbox bash -c 'cd ~/repos/ekoepplin-agentic-toolbox && RALPH_PHASE=judge RALPH_REVIEWS=0 agentic-workflow/ralph/pi-afk.sh 99'
+   agentic-workflow/ralph/sandbox.sh ekoepplin/agentic-toolbox 99
    ```
-   If the judge passes, review and merge the PR. If it fails, the feedback is in `$STATE/feedback.md` (in the Opus sandbox).
+   **Not** by hand in the sandbox: the old note here said
+   `sbx exec … RALPH_PHASE=judge … pi-afk.sh 99`, which ran a kept clone's 8-day-old script, ignored the phase and
+   started qwen in the Opus sandbox (#176). That command is withdrawn.
 
 2. ~~**#167 (paste the code-review skill)**~~ — done and merged (PR #171), implemented directly rather than through a sandbox run: it is prompt text and a file read, with no model calls in its tests.
 

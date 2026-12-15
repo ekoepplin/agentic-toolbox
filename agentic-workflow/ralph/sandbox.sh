@@ -49,6 +49,8 @@ shift 2
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KIT="$ROOT/sandbox/ralph"
 DENY="$ROOT/sandbox/build-deny-hosts"
+# shellcheck source=/dev/null
+source "$ROOT/agentic-workflow/ralph/lib.sh"   # ralph_default_branch (#176)
 BASE_REPO=ekoepplin/agentic-toolbox
 NAME="ralph-$(printf '%s' "$TARGET" | tr '/A-Z.' '-a-z-')"
 BUILD="$NAME-build"
@@ -193,30 +195,55 @@ probe="$(sbx exec "$BUILD" curl -s -m 10 https://api.anthropic.com/v1/models 2>&
 # One phase inside a sandbox: sync the base (at the run's commit) and the
 # target, then run it from the target's root. Each phase checks the base out
 # in its own worktree (~/runs/<key>.base, removed afterwards).
+#
+# A kept clone is never trusted to be current: fetch, then reset --hard onto
+# the ref asked for. A clone left on a detached HEAD (which is how the first
+# ones were made) never moves on its own, and a fetch does not advance
+# origin/master for a detached HEAD either — that left every phase running the
+# scripts of a commit days old (#176). The target worktree is cut from
+# origin/<default>, which the same fetch updates.
 # shellcheck disable=SC2016  # expanded inside the sandbox
 run='
 set -euo pipefail
 sync() {
-  local dir="$HOME/repos/${1//\//-}"
+  # $1 the repo, $2 the ref to pin it to. The body runs in a subshell (for the
+  # lock), where "$1" and "$2" are that subshell.s own parameters, so the
+  # arguments are bound to locals first. No apostrophes in here: this whole
+  # body is one single-quoted string on the Mac.
+  local repo="$1" ref="$2" dir refpin
+  dir="$HOME/repos/${repo//\//-}"; refpin="$ref"
   mkdir -p "$HOME/repos"
   (
     flock 9
-    if [[ -d "$dir/.git" ]]; then git -C "$dir" fetch -q origin
-    else git clone -q "https://github.com/$1.git" "$dir"; fi
+    if [[ -d "$dir/.git" ]]; then
+      git -C "$dir" fetch -q origin
+      # Whatever a previous phase left checked out, a kept clone is only a
+      # store of commits: pin it to the ref this run asked for. Without this a
+      # clone left on a detached HEAD never moves, and a fetch does not advance
+      # origin/master for it either — that left every phase running the scripts
+      # of a commit days old (#176).
+      git -C "$dir" checkout -q --detach "$refpin"
+      git -C "$dir" reset -q --hard "$refpin"
+    else
+      # A fresh clone: --branch takes a branch, not a commit, so the ref is
+      # checked out after the clone (RALPH_BASE_REF is usually a sha).
+      git clone -q "https://github.com/$repo.git" "$dir"
+      git -C "$dir" checkout -q --detach "$refpin"
+    fi
   ) 9>"$dir.lock" >&2
   printf %s "$dir"
 }
-base="$(sync "$1")"
-if [[ "$5" == base ]]; then git -C "$base" rev-parse "origin/$4"; exit; fi
+base="$(sync "$1" "$4")"
+if [[ "$5" == base ]]; then git -C "$base" rev-parse HEAD; exit; fi
 wt="$HOME/runs/${2//\//-}-$3.base"
 mkdir -p "$HOME/runs"
 git -C "$base" worktree remove --force "$wt" 2>/dev/null || true
 git -C "$base" worktree prune
 git -C "$base" worktree add -q --detach "$wt" "$4"
 trap "git -C \"$base\" worktree remove --force \"$wt\"" EXIT
-target="$(sync "$2")"
+target="$(sync "$2" "origin/$6")"
 cd "$target"
-issue="$3"; phase="$5"; shift 5
+issue="$3"; phase="$5"; shift 6
 if [[ "$phase" == refine ]]; then
   "$wt/agentic-workflow/ralph/refine.sh" "$issue"
 else
@@ -228,7 +255,7 @@ phase() {
   local sb="$1" ph="$2"
   shift 2
   say "── $ph in $sb"
-  sbx exec "$@" "$sb" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE" "$BASE_SHA" "$ph" \
+  sbx exec "$@" "$sb" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE" "$BASE_SHA" "$ph" "$DEFAULT_BRANCH" \
     ${PI_ARGS[@]+"${PI_ARGS[@]}"}
 }
 # carry <from> <to> <file> — copies one file of the ticket's state directory
@@ -239,9 +266,13 @@ carry() {
     | sbx exec -i "$2" bash -c 'd="$HOME/.cache/ralph/$1/issue-$2.state"; mkdir -p "$d"; cat > "$d/$3"' _ "$SLUG" "$ISSUE" "$3"
 }
 
-BASE_SHA="$(sbx exec "$NAME" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE" "${RALPH_BASE_REF:-HEAD}" base)" \
+# The default branch of the target, so its clone is pinned to a real ref rather
+# than to a branch that may not exist there.
+DEFAULT_BRANCH="$(ralph_default_branch "$TARGET")" ||
+  die "cannot read $TARGET's default branch on GitHub"
+BASE_SHA="$(sbx exec "$NAME" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE" "${RALPH_BASE_REF:-HEAD}" base "$DEFAULT_BRANCH")" \
   || die "cannot resolve the base scripts' commit (${RALPH_BASE_REF:-HEAD})"
-say "$TARGET#$ISSUE: Opus in $NAME, qwen in $BUILD, base scripts at ${BASE_SHA:0:7}"
+say "$TARGET#$ISSUE: Opus in $NAME, qwen in $BUILD, base scripts at ${BASE_SHA:0:7}, target at origin/$DEFAULT_BRANCH"
 
 rc=0; phase "$NAME" refine || rc=$?
 [[ $rc -eq 0 ]] || exit "$rc"

@@ -54,6 +54,16 @@ if [[ $# -gt 0 && "$1" =~ ^[0-9]+$ ]]; then
   MAX="$1"
   shift
 fi
+# An unknown phase must stop here, not fall through to the full loop: this
+# script may be a kept sandbox clone's, days old, and the full loop starts qwen
+# in whatever sandbox it is called from (#176). The check is written out here,
+# not delegated to lib.sh, so an old lib.sh cannot defeat it.
+case "${RALPH_PHASE:-all}" in
+  all | build | judge | rerefine) ;;
+  *)
+    echo "ralph: RALPH_PHASE='${RALPH_PHASE}' is not supported by this checkout of the ralph scripts — refusing to run the full loop instead. Refresh the sandbox's clone, or run through sandbox.sh (#176)." >&2
+    exit 2 ;;
+esac
 PHASE="${RALPH_PHASE:-all}"
 case "$PHASE" in
   all | build | judge | rerefine) ;;
