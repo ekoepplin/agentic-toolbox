@@ -412,6 +412,38 @@ ralph_review_verdict() {
   esac
 }
 
+# ralph_self_review <issue> <ref> <model> <out> — the pre-judge self-review
+# (#166): the implementer's own model (RALPH_MODEL, qwen) reviews its branch
+# in a fresh pi call (--no-session, so it inherits none of the implementer's
+# reasoning) before Verify runs. Read-only pi (read, grep, find, ls — no
+# edit, write, bash) in a clean, detached worktree at <ref>. The prompt is
+# prompt-review.md (the code-review skill pasted in, #167) plus the ticket
+# and the diff against origin/<default> — no Verify log, nothing else. The
+# reply goes to <out> (pi's stderr to <out>.err). Returns 0 when the last
+# RALPH-SELF-REVIEW: line reads clean, 1 findings, 2 when pi failed or the
+# answer holds no verdict line — a pre-filter, never fatal.
+ralph_self_review() {
+  local ticket diff wt rc=0 v
+  ticket="$(ralph_issue_body "$1" | ralph_strip_hidden)" || return 2
+  diff="$(git -C "$PROJECT_ROOT" diff "origin/$DEFAULT_BRANCH...$2")" || return 2
+  wt="$(mktemp -d "${TMPDIR:-/tmp}/ralph-self-review.XXXXXX")"
+  git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 2; }
+  # The prompt goes in on stdin, not as an argument: a large diff can exceed
+  # the 128 KiB single-argument limit (MAX_ARG_STRLEN).
+  (cd "$wt" && printf '%s\n\n# TICKET\n\n%s\n\n# DIFF\n\n%s\n\n# VERDICT\n\nList every finding (file, line, what is wrong). End with a final line `RALPH-SELF-REVIEW: clean` when nothing must change, or `RALPH-SELF-REVIEW: findings` when something must.\n' \
+      "$(cat "$RALPH_DIR/prompt-review.md")" "$ticket" "$diff" \
+    | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --no-session --model "$3" --tools read,grep,find,ls) > "$4" 2> "$4.err" || rc=2
+  git -C "$PROJECT_ROOT" worktree remove --force "$wt"
+  [[ $rc -eq 0 ]] || return 2
+  v="$(sed -E 's/[*_`]//g; s/^[[:space:]]+//' "$4" 2>/dev/null | grep -i '^RALPH-SELF-REVIEW:' | tail -n1 \
+    | sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:].]+$//' | tr '[:upper:]' '[:lower:]')"
+  case "$v" in
+    clean) return 0 ;;
+    findings) return 1 ;;
+    *) return 2 ;;
+  esac
+}
+
 # ralph_scope_gate <body> <ref> <log> — fails unless every file the branch
 # changed since its merge-base with origin/<default branch> is in the plan's files
 # block. That includes the scripts a Verify command calls: editing one the

@@ -26,7 +26,9 @@
 # phase at a time and carries the files between them (same $STATE path in
 # both sandboxes):
 #   build     qwen iterations until Verify + gates are green, then push the
-#             branch. 0 green + pushed · 1 red after max iters (commented;
+#             branch; after each green commit and before Verify a fresh-
+#             context qwen self-review runs (#166), findings go back to
+#             qwen, a failed/malformed call is non-fatal. 0 green + pushed · 1 red after max iters (commented;
 #             RALPH_ROUND=2 also hands to the owner) · 2 · 3 as above.
 #             RALPH_CONTINUE=1 continues after a failed review with
 #             $STATE/feedback.md and the plan snapshot of the first build;
@@ -89,6 +91,13 @@ case "$BACKEND" in
   llamacpp) PROVIDER=llamacpp-hpzgx ;;
   *) PROVIDER="" ;;
 esac
+# The self-reviewer (#166) is the implementer's own model: same backend →
+# provider mapping as pi-once.sh.
+case "$BACKEND" in
+  vllm) SELF_MODEL="vllm-hpzgx/${MODEL:-${VLLM_DEFAULT_MODEL:-qwen}}" ;;
+  llamacpp) SELF_MODEL="llamacpp-hpzgx/${MODEL:-flint}" ;;
+  *) SELF_MODEL="anthropic/$MODEL" ;;
+esac
 if [[ "$PHASE" == all || "$PHASE" == build ]] && [[ -n "$PROVIDER" ]] && ! ralph_model_reachable "$PROVIDER"; then
   echo "ralph-pi: model unreachable ($PROVIDER /models) — stopping; labels and plan untouched" >&2
   exit 2
@@ -143,7 +152,7 @@ drop_branch() {
 # return 0: called as a condition, set -e would be off inside them.
 build() {
   GREEN=0
-  local i rc green
+  local i rc green src
   for ((i = 1; i <= MAX; i++)); do
     echo "=== iter $i/$MAX on #$ISSUE ===" >&2
     rc=0
@@ -161,6 +170,25 @@ build() {
       echo "ralph-pi: the plan in #$ISSUE changed during the run — stopping; re-refine and restart" >&2
       exit 2
     fi
+    # Self-review (#166): a fresh-context pi call on the implementer's own
+    # model, once per iteration, before Verify. A pre-filter, not a gate.
+    src=0; ralph_self_review "$ISSUE" "$BRANCH" "$SELF_MODEL" "$STATE/self-review.md" || src=$?
+    case "$src" in
+      0)
+        echo "ralph-pi: self-review clean after iter $i" >&2 ;;
+      1)
+        echo "ralph-pi: self-review findings after iter $i — fed back to qwen" >&2
+        {
+          printf 'A fresh self-review of your last commit (%s) found the problems below. Fix them, commit again, and touch only the planned files.\n\n' \
+            "$(git -C "$PROJECT_ROOT" rev-parse --short "$BRANCH")"
+          cat "$STATE/self-review.md"
+          if [[ -s "$STATE/feedback.md" ]]; then printf '\n'; cat "$STATE/feedback.md"; fi
+        } > "$STATE/feedback.tmp"
+        mv "$STATE/feedback.tmp" "$STATE/feedback.md"
+        if [[ $i -lt $MAX ]]; then continue; fi ;;
+      *)
+        echo "ralph-pi: self-review failed or malformed (no RALPH-SELF-REVIEW line in $STATE/self-review.md) — non-fatal, verifying" >&2 ;;
+    esac
     green=1
     ralph_verify "$PLAN_BODY" "$BRANCH" "$STATE/verify.log" || green=0
     ralph_scope_gate "$PLAN_BODY" "$BRANCH" "$STATE/verify.log" || green=0
