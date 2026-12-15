@@ -34,6 +34,10 @@
 # owner · 2 refused or sandbox error · 3 green without a commit · 4 split
 # · 5 hidden checks or review unavailable.
 #
+# Every run, green or not, leaves one JSON record in ~/.cache/ralph/runs.jsonl
+# and the same summary as a ticket comment (#95): run-record.sh report prints
+# the table over the log.
+#
 # Portable to macOS's stock bash 3.2.
 set -euo pipefail
 
@@ -83,7 +87,6 @@ fi
 
 # --- Driver (detached). ---
 mkdir -p "$RUNS"
-trap 'echo $? > "$RUNS/$KEY.rc"' EXIT
 PI_ARGS=("$@")
 
 command -v sbx >/dev/null || die "sbx not found (brew install docker/tap/sbx) — not running anything on the Mac"
@@ -135,6 +138,47 @@ ensure() {
     sbx exec "$sb" sh -c "echo $hash > /home/agent/.ralph-kit"
   fi
 }
+
+# --- Run record (#95). One JSON line per run in a log outside any repo, the
+# same summary as a ticket comment. The driver writes it once, on every exit
+# path; recording failures are reported by run-record.sh and never change the
+# run's exit code.
+RECORD="${RALPH_RUNS_LOG:-$HOME/.cache/ralph/runs.jsonl}"
+START="$(date +%s)"
+ITERS=0; ROUNDS=0; HIDDEN=unknown; PR=""; refines=1
+# Counts a run leaves in the driver's log (stdout and stderr both, as the
+# front end writes them to $RUNS/$KEY.log):
+#   iterations  pi-afk.sh's "Verify + scope gate green after iter <n>"
+#   review      the driver's own "── judge in" line, once per judge phase
+#   hidden      pi-afk.sh's "hidden checks red on <sha>"
+record_counts() {
+  local log="$RUNS/$KEY.log" n
+  n="$(grep -oE 'green after iter [0-9]+' "$log" 2>/dev/null | tail -n1 | grep -oE '[0-9]+$' || true)"
+  [[ "$n" =~ ^[0-9]+$ ]] && ITERS="$n"
+  n="$(grep -c '── judge in' "$log" 2>/dev/null || true)"
+  [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt 0 ] && ROUNDS=$((n - 1))
+  if grep -q 'hidden checks red on' "$log" 2>/dev/null; then
+    HIDDEN=red
+  elif [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt 0 ]; then
+    HIDDEN=green
+  fi
+}
+finish() {
+  local rc="$1" end
+  trap - EXIT
+  echo "$rc" > "$RUNS/$KEY.rc"
+  end="$(date +%s)"
+  record_counts
+  PR="$(grep -oE 'https://github.com/[^ ]+/pull/[0-9]+' "$RUNS/$KEY.log" 2>/dev/null | tail -n1 || true)"
+  "$ROOT/agentic-workflow/ralph/run-record.sh" record "$TARGET" "$ISSUE" "$RECORD" \
+    "repo=$TARGET" "issue=$ISSUE" "start=$START" "duration_s=$((end - START))" \
+    "refine_model=${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" \
+    "build_model=${MODEL:-${RALPH_MODEL:-qwen}}" \
+    "review_model=${RALPH_REVIEW_MODEL:-anthropic/claude-opus-5-5}" \
+    "refine_attempts=$refines" "iterations=$ITERS" "review_rounds=$ROUNDS" \
+    "hidden=$HIDDEN" "exit=$rc" "pr=${PR:-}" >&2 || true
+}
+trap 'finish $?' EXIT
 
 kit_hash="$(cat "$KIT"/* | shasum -a 256 | cut -c1-16)"
 build_hash="$(cat "$KIT"/* "$DENY" | shasum -a 256 | cut -c1-16)"
@@ -208,7 +252,7 @@ while :; do
   if [[ $rc -eq 1 && $round -eq 1 ]]; then
     rc=0; phase "$NAME" rerefine || rc=$?
     [[ $rc -eq 0 ]] || exit "$rc"
-    round=2; fresh=1; cont=0
+    round=2; refines=2; fresh=1; cont=0
     continue
   fi
   [[ $rc -eq 0 ]] || exit "$rc"

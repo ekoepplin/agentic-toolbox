@@ -373,4 +373,5 @@ the issue on push.
 - [pi-extensions.md](./pi-extensions.md) — the pinned extension set + per-extension caveats (e.g. voice mic bridge)
 - `agentic-workflow/MATT-WORKFLOW.md` — the pipeline this executes
 - `agentic-workflow/ralph/{lib.sh,pi-once.sh,pi-afk.sh,prompt-pi.md}` — the pi loop; `{once.sh,afk.sh,prompt.md}` — its Claude Code twin
+- `agentic-workflow/ralph/{run-record.sh,test-run-record.sh}` — the per-run record and its gate (#95)
 - pi docs: <https://pi.dev/docs/latest/usage> (modes & flags), <https://pi.dev/docs/latest/skills>, <https://pi.dev/docs/latest/extensions> (`tool_call`), <https://pi.dev/docs/latest/security>

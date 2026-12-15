@@ -119,6 +119,16 @@ agentic-workflow/ralph/sandbox.sh <owner/repo> <issue-number> [max-iters]
 
 It starts the target's two sandboxes or creates them: `ralph-<owner>-<repo>` for Opus and `ralph-<owner>-<repo>-build` for qwen, which cannot reach Anthropic (#149). Inside each it clones or fetches the base and the target, then runs `refine.sh` and the phases of `pi-afk.sh` (build with qwen, judge with Opus, re-refine) one at a time from a detached driver on the Mac, and exits with the loop's code. On green, the PR URL is the last line on stdout. The sandbox is kept between runs and recreated when `sandbox/ralph/` changes. Prerequisite: `make sandbox-e2e` green (sbx set up, bot token, Anthropic subscription bound, HP-ZGX tunnel up). `RALPH_BASE_REF=<branch>` runs the scripts from a base branch instead of its default branch.
 
+#### Run records (#95)
+
+Every launcher run, green or not, appends one JSON line to `~/.cache/ralph/runs.jsonl` and posts the same summary as a comment on the ticket: the repo and issue, start and duration, the three model ids (refine, build, review), refine attempts, build iterations, review rounds, the hidden-check result, the exit code and the PR URL. `owner_rework` is not written by the loop — add it by hand after the merge. The table over the log, for judging qwen across 10–20 tickets:
+
+```bash
+agentic-workflow/ralph/run-record.sh report ~/.cache/ralph/runs.jsonl
+```
+
+Recording is best effort: a missing `jq`, an unwritable log or a failed comment is reported on stderr and never changes the run's exit code. Point it elsewhere with `RALPH_RUNS_LOG=<path>`.
+
 #### Parallel runs
 
 The frontier — the open tickets whose blockers are all closed — can be worked in parallel: one `sandbox.sh` call per unblocked ticket, each in its own terminal. Which tickets may run together is the tracker's decision, from the blocking edges `/to-tickets` writes; the launcher does not compute it. Each run checks the base scripts out in its own worktree (`~/runs/<key>.base`, removed afterwards), ralph's per-ticket worktrees keep the target work apart, and a mixin change is refused while a run is active (exit 2).
