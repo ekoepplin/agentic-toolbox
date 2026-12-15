@@ -35,9 +35,17 @@ ralph_target() {
     echo "ralph: origin '$url' is not a GitHub repo" >&2; exit 2
   fi
   REPO="$r"
-  DEFAULT_BRANCH="$(ralph_gh repo view "$REPO" --json defaultBranchRef --jq .defaultBranchRef.name 2>/dev/null)" \
-    && [[ -n "$DEFAULT_BRANCH" ]] \
+  DEFAULT_BRANCH="$(ralph_default_branch "$REPO")" \
     || { echo "ralph: cannot read $REPO on GitHub (no access with these credentials?)" >&2; exit 2; }
+}
+
+# ralph_default_branch <owner/repo> — the repo's default branch on GitHub.
+# The driver on the Mac needs it for a target it is not standing in (#176).
+ralph_default_branch() {
+  local b
+  b="$(ralph_gh repo view "$1" --json defaultBranchRef --jq .defaultBranchRef.name 2>/dev/null)" || return 1
+  [[ -n "$b" ]] || return 1
+  printf '%s\n' "$b"
 }
 
 # .env.ralph at the repo root sets RALPH_BACKEND / RALPH_MODEL defaults.
@@ -569,3 +577,4 @@ ralph_link_split() {
     done
   done
 }
+

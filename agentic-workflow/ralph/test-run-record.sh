@@ -92,6 +92,15 @@ cat > "$tmp/bin/docker" <<'STUB'
 #!/bin/bash
 exit 0
 STUB
+# sandbox.sh reads the target's default branch to pin its clone (#176).
+cat > "$tmp/bin/gh" <<'GHESTUB'
+#!/bin/bash
+case "$*" in
+  "repo view"*) echo master ;;
+  *) exit 0 ;;
+esac
+GHESTUB
+chmod +x "$tmp/bin/gh"
 cat > "$tmp/bin/sbx" <<'STUB'
 #!/bin/bash
 log() { echo "$*" >> "$STUB_LOG"; }
