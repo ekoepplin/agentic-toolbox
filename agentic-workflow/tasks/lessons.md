@@ -211,3 +211,14 @@ I kept ending with "should I…?" for choices where I had already made a recomme
 
 ### Verdict first, only what is new
 The owner found my status replies too long (tables, mechanism explanations, repeated run output, "shall I" blocks). **Rule:** the global `~/.pi/agent/APPEND_SYSTEM.md` (dotfiles PR #9) now carries the sharpened style; apply its deletion test to every reply.
+
+## 2026-12-13 — jq filters as arguments
+
+### Pass values to jq, never filters
+
+While writing the run-record report (#95) I passed a filter as a jq argument (`rate($sel)` with `$sel` a
+predicate) and it silently indexed the caller's input instead of each record, which cost most of the ticket.
+**Rule:** in jq, compute inline inside the `def` (`. as $g | …`) or pass a plain value; a filter-valued
+parameter is evaluated against the input the *call* sees. Also: `jq -s` slurps JSONL into one array; `join`
+fails on a nested array (use `@tsv` per row); and an apostrophe inside a single-quoted jq filter closes it —
+write the filter to a temp file and `jq -f` it when the filter grows past a few lines.
