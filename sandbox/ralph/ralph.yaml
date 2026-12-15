@@ -46,6 +46,12 @@ capabilities:
           - claude.com:443
           - claude.ai:443
           - mcp-proxy.anthropic.com:443
+          # dbt v2 toolchain for dbt host projects (sprungjob): the PyPI sdist of dbt
+          # downloads its wheel from getdbt's CDN, `dbt deps` resolves packages via the
+          # hub (tarballs come from GitHub), `dbc install` fetches ADBC drivers (DuckDB).
+          - public.cdn.getdbt.com:443
+          - hub.getdbt.com:443
+          - dbc-cdn.columnar.tech:443
 
   # Opus for refine and review (issue #83): pi's built-in `anthropic`
   # provider with the owner's claude.ai subscription. pi's OAuth uses the

@@ -46,6 +46,7 @@ Never run `sbx setup` in the owner's shell: it imports `GH_TOKEN`, which the own
 - **Bot identity:** `~/.config/as-bot.env` names the bot. `BOT_GH_TOKEN` is the proxy's placeholder in `GH_TOKEN`.
 - **pi providers** for the HP-ZGX (`pi-models.json`, equal to the dock step's, guarded by `check.sh`). The network rule allows `localhost:8000` only, because the proxy maps `host.docker.internal` to the Mac's localhost.
 - **Opus:** the `anthropic` OAuth credential, rendered as sentinels into `~/.pi/agent/auth.json`, plus `@gotgenes/pi-anthropic-auth` (the Mac's pin). Network rules cover the Anthropic hosts.
+- **dbt v2 toolchain** for dbt host projects (sprungjob): network rules allow `public.cdn.getdbt.com` (the dbt wheel), `hub.getdbt.com` (`dbt deps`) and `dbc-cdn.columnar.tech` (`dbc install` of the DuckDB driver), port 443 only. Without them `pip install dbt==2.0.19` fails with `HTTP Error 403` (2026-12-15). The rules apply to every ralph sandbox, since the mixin is shared.
 
 ## Findings
 
