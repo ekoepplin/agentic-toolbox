@@ -76,7 +76,7 @@ rm -f "$PI_IN"
   PROJECT_ROOT="$tmp/target" REPO=o/r DEFAULT_BRANCH=master
   ralph_review 7 HEAD "$tmp/vlog" "$tmp/out"
 ) || true
-check review /skill:code-review '# TICKET' TICKET-MARK '# VERIFY LOG' VLOG-MARK '# DIFF' big.txt '# VERDICT'
+check review "$(head -n1 "$here/prompt-review.md")" '**Mysterious Name**' '# TICKET' TICKET-MARK '# VERIFY LOG' VLOG-MARK '# DIFF' big.txt '# VERDICT'
 
 # site 2: ralph_opus_hidden — prompt-hidden.md plus the AC section
 rm -f "$PI_IN"

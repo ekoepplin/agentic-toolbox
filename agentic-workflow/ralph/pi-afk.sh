@@ -9,7 +9,8 @@
 # Exit: 0 green + PR open · 1 still red after max iterations (default 3), one
 #       Opus re-refine (refine.sh) and a fresh qwen run, or the re-refine
 #       handed the ticket to the owner: labelled ready-for-human, last Verify
-#       output commented, or the Opus review (/skill:code-review) still fail
+#       output commented, or the Opus review (prompt-review.md, the
+#       code-review skill pasted in) still fail
 #       after 2 review rounds (a red hidden check counts as a fail): the last
 #       review commented, ready-for-human · 2 refused (no plan, stale plan,
 #       bad args) or model unreachable (no labels touched) · 3 green without any commit (the plan's checks don't fail
@@ -217,7 +218,7 @@ judge() {
       pr="$(ralph_gh pr list --repo "$REPO" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')"
       if [[ -z "$pr" ]]; then
         title="$(ralph_gh issue view "$ISSUE" --repo "$REPO" --json title --jq .title)"
-        body="$(printf 'Closes #%s\n\nImplemented by the pi loop (qwen). Verify run by the harness on %s:\n\n```\n%s\n```\n\nReview (Opus, /skill:code-review):\n\n%s\n' "$ISSUE" "$sha" "$(tail -c 6000 "$STATE/verify.log")" "$(cat "$STATE/review.md")")"
+        body="$(printf 'Closes #%s\n\nImplemented by the pi loop (qwen). Verify run by the harness on %s:\n\n```\n%s\n```\n\nReview (Opus, code-review skill):\n\n%s\n' "$ISSUE" "$sha" "$(tail -c 6000 "$STATE/verify.log")" "$(cat "$STATE/review.md")")"
         pr="$(ralph_gh pr create --repo "$REPO" --base "$DEFAULT_BRANCH" --head "$BRANCH" --title "$title" --body "$body")"
       fi
       echo "ralph-pi: PR $pr — awaiting review (the loop never merges)" >&2
