@@ -95,6 +95,21 @@ out="$("$here/run-record.sh" report "$log" 2>&1 | tr '\t' ' ')"
 [[ "$(sed -n 4p <<<"$out")" == "1 of 4 (25%)" ]] \
   || bad "report: exit 0 without a PR counted as green ($(sed -n 4p <<<"$out"))"
 
+# column(1) is not in the DHI shell sandbox image, so a report that pipes into
+# it fails there (#189). A PATH with no column must still print the raw TSV.
+# The stub is an empty dir on PATH ahead of everything, with only the handful
+# of commands the script needs linked into it — `column` is simply not there.
+mkdir -p "$tmp/minbin"
+for c in bash sh cat dirname sed tr grep mktemp rm jq awk printf; do
+  p="$(command -v "$c" 2>/dev/null)" && ln -sf "$p" "$tmp/minbin/$c"
+done
+PATH="$tmp/minbin" command -v column > /dev/null 2>&1 \
+  && bad "the minimal PATH still has column(1); this check would prove nothing"
+rc=0
+PATH="$tmp/minbin" "$here/run-record.sh" report "$log" > "$tmp/nocol.out" 2>&1 || rc=$?
+grep -qE 'runs' "$tmp/nocol.out" \
+  || bad "report: no column on PATH printed nothing (rc $rc, output: $(head -1 "$tmp/nocol.out"))"
+
 # --- driver half ----------------------------------------------------------------
 # The driver's phases are stubbed; the record it leaves must hold the counts
 # the run left in its own log, and exactly one line per run.
