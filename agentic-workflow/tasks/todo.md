@@ -1,5 +1,24 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-13, #95) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged: #95 (PR #173, `3dcfc24`). Every launcher run now leaves one JSON record in
+  `~/.cache/ralph/runs.jsonl` and comments the same summary on the ticket; `agentic-workflow/ralph/run-record.sh
+  report <log>` prints the table. The driver writes it once, on every exit path.
+- **The counts come back from the run's own log**, not from the loop: pi-afk.sh's
+  `green after iter <n>`, the driver's `── judge in` line and `hidden checks red on <sha>`. Two consequences the
+  tests now pin rather than hide: after a re-refine the record holds the iterations of the *last* build, and a
+  split found by the re-refine leaves `refine_attempts` at 1 because the run ends before that refine counts.
+- `owner_rework` is deliberately not written by the loop — it is the one field that needs a human after the
+  merge, so it stays out of the record until someone adds it.
+- Not verified against a real model: Opus is still 429 in the sandbox for the whole session, so no ralph run
+  started. The first real run's record is the actual check; the log will be empty until then.
+- **jq traps worth remembering** (cost most of this ticket): `jq -s` slurps JSONL into one array, `join` on a
+  nested array fails, a filter passed as a jq argument is evaluated against the *caller's* input (so `rate($sel)`
+  silently indexed the wrong thing), and an apostrophe inside a single-quoted jq filter closes it. Prefer inline
+  arithmetic in defs over filter-valued parameters.
+- Open backlog after this: #99 (branch pushed, judge blocked on quota), #108, #166, #168.
+
 ## Retro (2026-12-13, #167) — the owner reads this and `gh issue list --label needs-triage`
 
 - Merged: #167 (PR #171, `9e927c9`). The Opus review no longer sends `/skill:code-review` as text.
@@ -16,7 +35,7 @@
 - Not verified against a real model: the sandbox Opus probe returned 429 for the whole session, so no ralph run
   was started. The change is prompt text plus a file read, covered by the stub tests; the next real run's review
   output should now carry `## Standards` and `## Spec` sections.
-- Open backlog after this: #95, #99 (branch pushed, judge blocked on quota), #108, #166, #168.
+- Open backlog then: #95, #99 (branch pushed, judge blocked on quota), #108, #166, #168.
 
 Open owner decisions: none.
 
@@ -90,11 +109,11 @@ review the PR, merge as datadidact-bot, run the retro, and update this file.
 
 ## Current state (2026-12-13)
 
-**Master:** `1a1674a` (Merge pull request #165 from ekoepplin/pi-mirror-host-models).
+**Master:** `3dcfc24` (Merge pull request #173 from ekoepplin/ralph/issue-95).
 
 **Open issues (all `ready-for-agent`):**
 - #77 (parent spec)
-- #95 (record each ralph run)
+- ~~#95 (record each ralph run)~~ — merged, PR #173
 - #99 (skip refine when the plan is usable) — **partially done**, branch `ralph/issue-99` at `28408ed`, Verify green, judge blocked by Opus 429
 - #108 (orchestrator: work a spec's tickets to done)
 - #166 (Qwen self-review pass in the build sandbox)
