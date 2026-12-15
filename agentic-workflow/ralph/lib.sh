@@ -311,25 +311,28 @@ EOF
   return "$rc"
 }
 
-# ralph_opus_hidden <body> <base> <out> — asks Opus for fresh hidden checks
-# in a worktree at <base>; the prompt is prompt-hidden.md plus the
+# ralph_opus_hidden <body> <base> <out> <err> — asks Opus for fresh hidden
+# checks in a worktree at <base>; the prompt is prompt-hidden.md plus the
 # `## Acceptance criteria` section only — no plan steps, no diff. --no-session:
 # pi would otherwise store the answer under ~/.pi/agent/sessions, where qwen
-# (same user) could read it. Returns 1
-# unless <out> holds one `## Hidden checks` section with 1-3 commands each
+# (same user) could read it. pi's stderr goes to <err>. Returns 2 when the
+# model call failed (pi non-zero, empty answer, 429/5xx/rate limit/overloaded
+# in stderr — an infra error, #175), 1 when the answer holds no valid
+# `## Hidden checks` section, 0 when <out> holds one with 1-3 commands each
 # ending in `# AC<n>`.
 ralph_opus_hidden() {
-  local ac wt n cmd re='#[[:space:]]*(AC[0-9]+[[:space:],]*)+$'
+  local ac wt n cmd rc=0 err="${4:-/dev/null}" re='#[[:space:]]*(AC[0-9]+[[:space:],]*)+$'
   ac="$(printf '%s\n' "$1" | awk '/^## / { keep = ($0 ~ /^## Acceptance criteria[[:space:]]*$/) } keep')"
   wt="$(mktemp -d "${TMPDIR:-/tmp}/ralph-opus-hidden.XXXXXX")"
-  git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 1; }
+  git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 2; }
   # The prompt goes in on stdin, not as an argument: Linux caps a single
   # argument at 128 KiB (MAX_ARG_STRLEN), and a ticket can exceed that.
   # The trailing \n restores the newline $( ) strips off the AC section, so
   # the ticket text arrives whole; pi trims outer whitespace either way.
   (cd "$wt" && printf '%s\n\n%s\n' "$(cat "$RALPH_DIR/prompt-hidden.md")" "$ac" \
-    | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --no-session --model "${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" --tools read,grep,find,ls) > "$3" || true
+    | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --no-session --model "${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" --tools read,grep,find,ls) > "$3" 2> "$err" || rc=$?
   git -C "$PROJECT_ROOT" worktree remove --force "$wt"
+  ralph_infra_error "$(cat "$3")" "$err" "$rc" && return 2
   [[ "$(grep -c '^## Hidden checks[[:space:]]*$' "$3")" -eq 1 ]] || return 1
   n="$(ralph_hidden_cmds "$(cat "$3")" | wc -l | tr -d ' ')"
   [[ "$n" -ge 1 && "$n" -le 3 ]] || return 1

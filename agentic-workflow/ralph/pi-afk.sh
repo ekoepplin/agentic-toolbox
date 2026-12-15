@@ -13,10 +13,12 @@
 #       code-review skill pasted in) still fail
 #       after 2 review rounds (a red hidden check counts as a fail): the last
 #       review commented, ready-for-human · 2 refused (no plan, stale plan,
-#       bad args) or model unreachable (no labels touched) · 3 green without any commit (the plan's checks don't fail
+#       bad args) or model unreachable (no labels touched), or the hidden-
+#       check Opus call failed (retryable) · 3 green without any commit (the plan's checks don't fail
 #       on base) · 4 the re-refine split the ticket into child tickets
-#       · 5 hidden checks unavailable: Opus gave no valid section; or review
-#       error (pi failed, no RALPH-REVIEW line); nothing pushed
+#       · 5 review error: Opus gave a well-formed answer without a valid
+#       hidden-checks section (raw in $STATE/hidden.raw); or the review
+#       failed (pi error, no RALPH-REVIEW line); nothing pushed
 #
 # Phases (#149). By default (RALPH_PHASE=all) one process runs everything,
 # as in a workbench. sandbox.sh instead runs qwen in a build sandbox that
@@ -34,7 +36,8 @@
 #             branch, so it never starts on commits built for an old plan.
 #   judge     hidden checks + review of the pushed branch, needs
 #             $STATE/verify.log. 0 pass + PR · 1 fail ($STATE/feedback.md
-#             written; at RALPH_REVIEWS=1 handed to the owner) · 5 as above.
+#             written; at RALPH_REVIEWS=1 handed to the owner) · 2 the
+#             hidden-check Opus call failed · 5 as above.
 #   rerefine  Opus re-refines once. 0 new plan · 1 · 2 · 4 as above.
 #
 # See lib.sh and docs/harnesses/pi-agent-harness/ralph-on-pi.md.
@@ -92,7 +95,7 @@ WT="${RALPH_WORKTREES:-$HOME/.cache/ralph}/${REPO/\//-}/issue-$ISSUE"
 STATE="$WT.state"
 mkdir -p "$STATE"
 hidden=""
-trap 'rm -f "${hidden:-}"' EXIT
+trap 'rm -f "${hidden:-}" ${hidden:+"$hidden.err"}' EXIT
 
 # Snapshot of the stamped plan: Verify and the scope gate run from it, and the
 # run stops if the live plan changes underneath it (even when re-stamped).
@@ -175,15 +178,25 @@ build() {
 # PASS=1 on pass (PR opened, URL on stdout), PASS=0 on fail ($STATE/review.md
 # and $STATE/feedback.md written); exits 5 when Opus gives no usable answer.
 judge() {
-  local plan_base hrc verdict pr title body line ac
+  local plan_base hrc verdict pr title body line ac orc
   PASS=0
   hidden="$(mktemp "${TMPDIR:-/tmp}/ralph-hidden-checks.XXXXXX")"
   plan_base="$(ralph_plan_marker "$PLAN_BODY")"
-  if ! ralph_opus_hidden "$PLAN_BODY" "${plan_base%% *}" "$hidden"; then
-    rm -f "$hidden"
-    echo "ralph-pi: hidden checks unavailable — Opus gave no valid '## Hidden checks' section; not pushing" >&2
+  orc=0
+  ralph_opus_hidden "$PLAN_BODY" "${plan_base%% *}" "$hidden" "$hidden.err" || orc=$?
+  if [[ $orc -ne 0 ]]; then
+    # The cause stays for the owner (#175): raw Opus answer + pi stderr in
+    # the issue state dir, Opus sandbox only — sandbox.sh never carries it.
+    { cat "$hidden"; printf '\n--- pi stderr ---\n'; cat "$hidden.err"; } > "$STATE/hidden.raw"
+    rm -f "$hidden" "$hidden.err"
+    if [[ $orc -eq 2 ]]; then
+      echo "ralph-pi: hidden checks unavailable — the Opus call failed (model/infra error); raw answer and pi stderr in $STATE/hidden.raw; not pushing" >&2
+      exit 2
+    fi
+    echo "ralph-pi: hidden checks unavailable — Opus gave no valid '## Hidden checks' section; raw answer and pi stderr in $STATE/hidden.raw; not pushing" >&2
     exit 5
   fi
+  rm -f "$STATE/hidden.raw" "$hidden.err"
   hrc=0
   ralph_hidden_checks "$(cat "$hidden")" "$BRANCH" "$STATE/hidden.log" || hrc=$?
   # One hint per failing criterion, from Opus, before the hidden-check file
