@@ -369,10 +369,10 @@ ralph_opus_hint() {
 
 # ralph_review <issue> <ref> <verify-log> <out> — Opus reviews the branch
 # before any PR: read-only pi (read,grep,find,ls — no edit, write, bash) in a
-# clean, detached worktree at <ref>. The prompt is /skill:code-review, the
-# ticket, the Verify log, the diff against origin/<default> and the verdict
-# format instruction — nothing else. The reply goes to <out>; returns 2 when
-# pi fails.
+# clean, detached worktree at <ref>. The prompt is prompt-review.md (the
+# code-review skill pasted in, #167) plus the ticket, the Verify log, the diff
+# against origin/<default> and the verdict format instruction — nothing else.
+# The reply goes to <out>; returns 2 when pi fails.
 ralph_review() {
   local ticket diff wt rc=0
   ticket="$(ralph_issue_body "$1")" || return 2
@@ -381,8 +381,8 @@ ralph_review() {
   git -C "$PROJECT_ROOT" worktree add -q --detach "$wt" "$2" || { rm -rf "$wt"; return 2; }
   # The prompt goes in on stdin, not as an argument: a large diff can exceed
   # the 128 KiB single-argument limit (MAX_ARG_STRLEN).
-  (cd "$wt" && printf '/skill:code-review\n\n# TICKET\n\n%s\n\n# VERIFY LOG\n\n%s\n\n# DIFF\n\n%s\n\n# VERDICT\n\nEnd with one line per acceptance criterion, `AC<n>: pass|fail — <evidence>`, then a final line `RALPH-REVIEW: pass` or `RALPH-REVIEW: fail`.\n' \
-      "$ticket" "$(cat "$3")" "$diff" \
+  (cd "$wt" && printf '%s\n\n# TICKET\n\n%s\n\n# VERIFY LOG\n\n%s\n\n# DIFF\n\n%s\n\n# VERDICT\n\nEnd with one line per acceptance criterion, `AC<n>: pass|fail — <evidence>`, then a final line `RALPH-REVIEW: pass` or `RALPH-REVIEW: fail`.\n' \
+      "$(cat "$RALPH_DIR/prompt-review.md")" "$ticket" "$(cat "$3")" "$diff" \
     | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --model "${RALPH_REVIEW_MODEL:-anthropic/claude-opus-5-5}" --tools read,grep,find,ls) > "$4" || rc=2
   git -C "$PROJECT_ROOT" worktree remove --force "$wt"
   return "$rc"
