@@ -1,5 +1,28 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-15, second batch: #99, #166, #168→#184) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged: **#99** (PR #182, first iteration), **#166** (PR #183, first iteration), **#184** (PR #187, second
+  iteration). Every one of them was **built by ralph** — no hand-written code in this batch.
+- **#99 needed no resume.** Its plan was stamped at `a2206b1` and no planned file had moved, so the launcher's
+  new `check` phase found it usable and skipped refine — AC1 exercised on a real ticket for the first time.
+- **#166 (the Qwen self-review) paid for itself in the very next run.** On #184 it returned `findings` after
+  iteration 1 (three new files missing trailing newlines), qwen fixed them, iteration 2 was clean. That is the
+  pre-filter catching a cheap mistake before the Opus judge instead of after.
+- **Refine chose the right prompt for #166 on its own.** The ticket asked for `/skill:code-review` *by
+  reference*; the stamped plan used `prompt-review.md` (the pasted skill from #167) instead. Worth keeping in
+  mind when reading old tickets: their prompts may be inert, and refine has learned not to copy them.
+- **#168 was split, not built** (exit 2, plan over the size limit) into #184 (script half, done) and #185
+  (wiring it into `sandbox.sh`, open). The split linked and commented correctly.
+- **Filed #186:** a split parent keeps `ready-for-agent`, so the next run would refine it a second time. The
+  children are the runnable units; the parent needs a container label. Best-effort labeling, exit code
+  unchanged.
+- **#95's report is now trustworthy** (the green fix, PR #180): 9 records, 4 green, and the four non-green are
+  exactly the two killed #99 runs and the #168/#184 splits.
+- Open backlog: **#185** (wire grill into `sandbox.sh`; #184's `grill.sh` and `RALPH_REFINE_STAMP=0` are ready
+  for it), #108, #186, #177 (hidden-check judge on contract tickets — it is `needs-triage`, and #175 made the
+  failure at least legible), #77 (the parent spec, not runnable).
+
 ## Retro (2026-12-15, #176 + #175 + #95 follow-up) — the owner reads this and `gh issue list --label needs-triage`
 
 - Merged, one ticket at a time: **#176** (PR #178, `8b912e7`), **#175** (PR #179, built *by ralph itself* —
@@ -23,7 +46,7 @@
 - **Still open, and it is the comparison #95 exists for:** `build_model` is recorded as `qwen` while the real
   model string is `vllm-hpzgx/qwen` (resolved inside `pi-once.sh`), so the per-build-model table cannot tell
   `qwen` from `qwen:high`. The driver, not `report`, has to record what the build actually ran.
-- Open backlog: **#99** (branch `ralph/issue-99` at `28408ed`, Verify green, judge never ran — resume it with
+- Open backlog then: **#99** (branch `ralph/issue-99` at `28408ed`, Verify green, judge never ran — resume it with
   `agentic-workflow/ralph/sandbox.sh ekoepplin/agentic-toolbox 99`; do **not** run `pi-afk.sh` by hand in a
   sandbox, see MATT-WORKFLOW §5), #108, #166, #168.
 
