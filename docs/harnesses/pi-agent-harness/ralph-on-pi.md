@@ -267,6 +267,24 @@ comment with the findings and `ready-for-human` (exit 1).
   any `sbx` call (not `make -o image probe`), or a `human` verdict, sends the ticket to the owner
   at once (`ready-for-human`, exit 1) — see `docs/harnesses/dock-e2e.md`.
 
+### Grill — `grill.sh` (Opus)
+
+In the two-sandbox flow (`sandbox.sh`) the refine phase runs `refine.sh` with
+`RALPH_REFINE_STAMP=0`, so a green plan is no longer stamped by refine — it is
+left for grill. The `grill` phase (Opus sandbox) runs `grill.sh <N>` right
+after a successful refine — not when a stamped plan let the run skip refine,
+and not after a re-refine. Opus maps the plan's design tree, asks the whole
+frontier as numbered questions and checks whether the plan (or the code at
+the base) answers each one. Two outcomes:
+
+- `RALPH-GRILL: clean` → `plan-stamp.sh` stamps the plan and the run goes on
+  to build.
+- `RALPH-GRILL: assumptions` → the reply is commented on the issue, the
+  ticket gets `ready-for-human`, the plan stays unstamped and grill exits 1,
+  so the run ends before build.
+
+A refusal or a model error exits 2.
+
 ### Launch flags, decoded
 
 - **`-a` / `--approve`** — trust project-local resources for this run. Without a

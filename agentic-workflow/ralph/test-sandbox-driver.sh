@@ -1,7 +1,7 @@
 #!/bin/bash
 # test-sandbox-driver — sandbox.sh's driver moves a ticket between the Opus
-# sandbox and the build sandbox in the right order (#149): refine, build and
-# judge; a failed review carries the feedback to the build sandbox and
+# sandbox and the build sandbox in the right order (#149): refine, grill, build
+# and judge; a failed review carries the feedback to the build sandbox and
 # continues there; a red build is re-refined once and rebuilt fresh; a
 # second red build or a second failed review ends the run; a build sandbox
 # that reaches Anthropic is refused before qwen runs. Stubs sbx and docker;
@@ -86,16 +86,18 @@ scenario() {
   fi
 }
 
-scenario green 0 check:2 refine:0 build:0 judge:0 -- \
+scenario green 0 check:2 refine:0 grill:0 build:0 judge:0 -- \
   "check in $O" \
   "refine in $O" \
+  "grill in $O" \
   "build in $B RALPH_ROUND=1 RALPH_FRESH=0 RALPH_CONTINUE=0" \
   "carry verify.log to $O" \
   "judge in $O RALPH_REVIEWS=0"
 
-scenario review-fail-then-pass 0 check:2 refine:0 build:0 judge:1 build:0 judge:0 -- \
+scenario review-fail-then-pass 0 check:2 refine:0 grill:0 build:0 judge:1 build:0 judge:0 -- \
   "check in $O" \
   "refine in $O" \
+  "grill in $O" \
   "build in $B RALPH_ROUND=1 RALPH_FRESH=0 RALPH_CONTINUE=0" \
   "carry verify.log to $O" \
   "judge in $O RALPH_REVIEWS=0" \
@@ -104,9 +106,10 @@ scenario review-fail-then-pass 0 check:2 refine:0 build:0 judge:1 build:0 judge:
   "carry verify.log to $O" \
   "judge in $O RALPH_REVIEWS=1"
 
-scenario two-review-fails 1 check:2 refine:0 build:0 judge:1 build:0 judge:1 -- \
+scenario two-review-fails 1 check:2 refine:0 grill:0 build:0 judge:1 build:0 judge:1 -- \
   "check in $O" \
   "refine in $O" \
+  "grill in $O" \
   "build in $B RALPH_ROUND=1 RALPH_FRESH=0 RALPH_CONTINUE=0" \
   "carry verify.log to $O" \
   "judge in $O RALPH_REVIEWS=0" \
@@ -115,25 +118,28 @@ scenario two-review-fails 1 check:2 refine:0 build:0 judge:1 build:0 judge:1 -- 
   "carry verify.log to $O" \
   "judge in $O RALPH_REVIEWS=1"
 
-scenario red-rerefine-green 0 check:2 refine:0 build:1 rerefine:0 build:0 judge:0 -- \
+scenario red-rerefine-green 0 check:2 refine:0 grill:0 build:1 rerefine:0 build:0 judge:0 -- \
   "check in $O" \
   "refine in $O" \
+  "grill in $O" \
   "build in $B RALPH_ROUND=1 RALPH_FRESH=0 RALPH_CONTINUE=0" \
   "rerefine in $O" \
   "build in $B RALPH_ROUND=2 RALPH_FRESH=1 RALPH_CONTINUE=0" \
   "carry verify.log to $O" \
   "judge in $O RALPH_REVIEWS=0"
 
-scenario red-twice 1 check:2 refine:0 build:1 rerefine:0 build:1 -- \
+scenario red-twice 1 check:2 refine:0 grill:0 build:1 rerefine:0 build:1 -- \
   "check in $O" \
   "refine in $O" \
+  "grill in $O" \
   "build in $B RALPH_ROUND=1 RALPH_FRESH=0 RALPH_CONTINUE=0" \
   "rerefine in $O" \
   "build in $B RALPH_ROUND=2 RALPH_FRESH=1 RALPH_CONTINUE=0"
 
-scenario split 4 check:2 refine:0 build:1 rerefine:4 -- \
+scenario split 4 check:2 refine:0 grill:0 build:1 rerefine:4 -- \
   "check in $O" \
   "refine in $O" \
+  "grill in $O" \
   "build in $B RALPH_ROUND=1 RALPH_FRESH=0 RALPH_CONTINUE=0" \
   "rerefine in $O"
 
@@ -141,9 +147,15 @@ scenario refine-refused 2 check:2 refine:2 -- \
   "check in $O" \
   "refine in $O"
 
-scenario judge-error 5 check:2 refine:0 build:0 judge:5 -- \
+scenario grill-assumptions 1 check:2 refine:0 grill:1 -- \
   "check in $O" \
   "refine in $O" \
+  "grill in $O"
+
+scenario judge-error 5 check:2 refine:0 grill:0 build:0 judge:5 -- \
+  "check in $O" \
+  "refine in $O" \
+  "grill in $O" \
   "build in $B RALPH_ROUND=1 RALPH_FRESH=0 RALPH_CONTINUE=0" \
   "carry verify.log to $O" \
   "judge in $O RALPH_REVIEWS=0"

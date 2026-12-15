@@ -203,26 +203,26 @@ driver() { # <name> <expected exit> <phase:rc ...> -- <expected record fields>
   fi
 }
 
-DRIVER_ITERS=3 driver green 0 refine:0 build:0 judge:0 -- \
+DRIVER_ITERS=3 driver green 0 refine:0 grill:0 build:0 judge:0 -- \
   repo=o/r issue=7 exit=0 iterations=3 review_rounds=0 hidden=green \
   pr=https://github.com/o/r/pull/9 refine_attempts=1
-DRIVER_ITERS=3 driver hidden-red 1 refine:0 build:0 judge:1 build:0 judge:1 -- \
+DRIVER_ITERS=3 driver hidden-red 1 refine:0 grill:0 build:0 judge:1 build:0 judge:1 -- \
   exit=1 iterations=3 review_rounds=1 hidden=green
 driver refine-refused 2 refine:2 -- \
   exit=2 iterations=0 review_rounds=0 hidden=unknown
-driver judge-error 5 refine:0 build:0 judge:5 -- \
+driver judge-error 5 refine:0 grill:0 build:0 judge:5 -- \
   exit=5 review_rounds=0 hidden=green
 # After a re-refine the branch starts over, so the iterations recorded are
 # the ones the last build took (the stub reports 1 for it).
-DRIVER_ITERS=3 driver rerefine 0 refine:0 build:1 rerefine:0 build:0 judge:0 -- \
+DRIVER_ITERS=3 driver rerefine 0 refine:0 grill:0 build:1 rerefine:0 build:0 judge:0 -- \
   exit=0 refine_attempts=2 review_rounds=0 hidden=green
 # A split found by the re-refine ends the run before that refine counts: the
 # ticket was refined once.
-driver split 4 refine:0 build:1 rerefine:4 -- \
+driver split 4 refine:0 grill:0 build:1 rerefine:4 -- \
   exit=4 refine_attempts=1 review_rounds=0 hidden=unknown
 # The hidden checks' red line comes from the build sandbox's pi-afk.sh, which
 # the stub prints in the judge phase.
-DRIVER_ITERS=3 DRIVER_RED=1 driver hidden-red-line 0 refine:0 build:0 judge:0 -- \
+DRIVER_ITERS=3 DRIVER_RED=1 driver hidden-red-line 0 refine:0 grill:0 build:0 judge:0 -- \
   exit=0 hidden=red iterations=3
 
 if (( fails )); then
