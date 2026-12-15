@@ -1,5 +1,25 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-13, #167) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged: #167 (PR #171, `9e927c9`). The Opus review no longer sends `/skill:code-review` as text.
+  `ralph_review` reads the new `agentic-workflow/ralph/prompt-review.md`: the code-review skill's method pasted
+  from the pinned ref (`fe3b143`), plus three harness rules replacing what the skill would ask the user (the
+  fixed point is `origin/<default>...HEAD`, the spec is the ticket, nothing is ever asked). Opus has no sub-agent
+  tool, so it works Standards before Spec itself. `test-review-prompt.sh` is the new gate.
+- **The paste is a copy, not a link:** every `skills.lock` bump must re-paste `prompt-review.md`. That is now
+  step 3 of the bump checklist in `agentic-workflow/UPSTREAM-DEVIATIONS.md`, and row D5 records the deviation.
+  This walks back ADR 0006's "prompts reference, never copy" — the exception is a prompt that runs where the
+  skill cannot be loaded.
+- #166 (Qwen self-review) can now build on a real skill structure; its prompt still needs the same paste, since
+  `/skill:code-review` would be inert there too.
+- Not verified against a real model: the sandbox Opus probe returned 429 for the whole session, so no ralph run
+  was started. The change is prompt text plus a file read, covered by the stub tests; the next real run's review
+  output should now carry `## Standards` and `## Spec` sections.
+- Open backlog after this: #95, #99 (branch pushed, judge blocked on quota), #108, #166, #168.
+
+Open owner decisions: none.
+
 ## Retro (2026-12-13) — the owner reads this and `gh issue list --label needs-triage`
 
 - Merged today: #148 (128 KiB prompts, PR #148), #150 (e2e gotcha), #156 (#146 create race + #122 probe error), #157 (todo handoff), #159 (GLOSSARY + ralph-on-pi two sandboxes), #160 (#158 test-long-prompt Mac fix), #161 (#147 hidden-check hints + fresh branch), #162 (#112 docs), #163 (docs: push before judge), #164 (#143 TDD prompts + docs), #165 (pi-mirror-host-models).
@@ -78,7 +98,7 @@ review the PR, merge as datadidact-bot, run the retro, and update this file.
 - #99 (skip refine when the plan is usable) — **partially done**, branch `ralph/issue-99` at `28408ed`, Verify green, judge blocked by Opus 429
 - #108 (orchestrator: work a spec's tickets to done)
 - #166 (Qwen self-review pass in the build sandbox)
-- #167 (paste the code-review skill into the review prompt)
+- ~~#167 (paste the code-review skill into the review prompt)~~ — merged, PR #171
 - #168 (grill phase: Opus stress-tests the plan before build)
 
 **Remote branches:**
@@ -95,7 +115,7 @@ review the PR, merge as datadidact-bot, run the retro, and update this file.
 
 **Opus quota:** recovered around 17:20 UTC on 2026-12-13 after ~45 minutes of 429s. The earlier outage blocked #99's judge and three other runs.
 
-**Critical finding:** the code-review skill is NOT loaded in the sandbox. `.agents/skills/` is gitignored, `~/.agents/` is empty in the sandbox. Pi only expands `/skill:` for skills on disk. So `/skill:code-review` in the review prompt is just text Opus sees and improvises from. The review works because Opus is smart, not because the skill's two-axis structure is followed. This affects #166, #167, #168.
+**Critical finding:** the code-review skill is NOT loaded in the sandbox. `.agents/skills/` is gitignored, `~/.agents/` is empty in the sandbox. Pi only expands `/skill:` for skills on disk. So `/skill:code-review` in the review prompt is just text Opus sees and improvises from. The review works because Opus is smart, not because the skill's two-axis structure is followed. This affects #166, #167, #168. **#167 fixed the Opus review** (`prompt-review.md` carries the skill text); #166 and #168 still reference skills that are not on disk.
 
 ## Next steps
 
@@ -105,12 +125,9 @@ review the PR, merge as datadidact-bot, run the retro, and update this file.
    ```
    If the judge passes, review and merge the PR. If it fails, the feedback is in `$STATE/feedback.md` (in the Opus sandbox).
 
-2. **#167 (paste the code-review skill):** the most important fix. The review prompt currently sends `/skill:code-review` as text, but the skill is not loaded. This ticket pastes the SKILL.md content (6721 bytes) into `prompt-review.md` so Opus actually follows the two-axis structure. Run:
-   ```bash
-   agentic-workflow/ralph/sandbox.sh ekoepplin/agentic-toolbox 167
-   ```
+2. ~~**#167 (paste the code-review skill)**~~ — done and merged (PR #171), implemented directly rather than through a sandbox run: it is prompt text and a file read, with no model calls in its tests.
 
-3. **#166 (Qwen self-review):** also needs the paste fix (the skill is not loaded). Run after #167.
+3. **#166 (Qwen self-review):** needs the same paste for its own prompt (`/skill:code-review` is inert in the build sandbox too); `prompt-review.md` is now the model for how to do it. Run after #167.
 
 4. **#168 (grill phase):** new capability, not a fix. Run after #167 and #166.
 
