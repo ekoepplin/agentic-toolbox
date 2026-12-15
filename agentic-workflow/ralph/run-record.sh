@@ -86,6 +86,8 @@ case "${1:-}" in
   report)
     log="${2:-}"
     [[ -n "$log" && -r "$log" ]] || usage
+    rows="$(mktemp)"
+    trap 'rm -f "$rows"' EXIT
     jq -rs '
       def n: if type == "number" then . else 0 end;
       # Green means the run ended 0 *and* opened a PR. Exit 0 alone is not a
@@ -116,7 +118,15 @@ case "${1:-}" in
        ["per refine model", "runs", "green", "mean iterations", "mean review rounds"],
        [per("refine_model")])
       | .[] | if type == "array" then @tsv else . end
-    ' "$log" | column -t -s$'\t'
+    ' "$log" > "$rows"
+    # column(1) ships in Debian's bsdextrautils, which the DHI shell sandbox does
+    # not have, so piping into it makes the report fail there (#189). It is used
+    # only when it is on PATH; otherwise the raw TSV is printed.
+    if command -v column >/dev/null 2>&1; then
+      column -t -s "$(printf '\t')" < "$rows"
+    else
+      cat "$rows"
+    fi
     ;;
   *) usage ;;
 esac
