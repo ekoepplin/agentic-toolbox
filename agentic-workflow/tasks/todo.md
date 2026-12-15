@@ -1,5 +1,32 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-15, #176 + #175 + #95 follow-up) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged, one ticket at a time: **#176** (PR #178, `8b912e7`), **#175** (PR #179, built *by ralph itself* —
+  see below), the #95 follow-up (PR #180, `c65de56`). #99 is still open: its judge never ran.
+- **#176 was the enabler.** A kept sandbox clone sits on a detached HEAD, so `sync`'s `git fetch` never moved
+  it: every phase ran the scripts of a commit days old. `sync` now pins the clone to the ref the run asked for,
+  the target clone to `origin/<default branch>`, and `pi-afk.sh` refuses an unknown `RALPH_PHASE` instead of
+  falling through to the full loop. The refusal is written out in `pi-afk.sh`, not delegated to `lib.sh`, so an
+  old `lib.sh` cannot defeat it. MATT-WORKFLOW §5 now says `sandbox.sh` is the only entry point.
+- **First real ralph run, and it worked end to end:** #175 went refine → build → judge → PR #179 in 604 s with
+  no owner involvement. The stamped plan was followed exactly; the diff is the plan's four files. The launcher
+  path is now proven, which is the thing #176 was blocking.
+- **#175 was built by ralph, not by hand** — the first ticket in this repo the loop shipped itself, after the
+  judge-safety fix landed. Judge: `ralph_opus_hidden` distinguishes a failed model call (exit 2, retryable) from
+  a well-formed answer with no valid section (exit 5), and keeps the raw answer plus pi stderr in
+  `$STATE/hidden.raw`, which `sandbox.sh` never carries to the build sandbox.
+- **#95's report was wrong on its first real data** and the fix is small: `green` counted `exit == 0`, so two
+  killed #99 runs counted as wins and the table read 3 of 3 green with `hidden red` at 0%. Green is now exit 0
+  *and* a PR. **Lesson:** a metric that has never seen data has not been tested. Every number in that table was
+  plausible; one of them was a lie.
+- **Still open, and it is the comparison #95 exists for:** `build_model` is recorded as `qwen` while the real
+  model string is `vllm-hpzgx/qwen` (resolved inside `pi-once.sh`), so the per-build-model table cannot tell
+  `qwen` from `qwen:high`. The driver, not `report`, has to record what the build actually ran.
+- Open backlog: **#99** (branch `ralph/issue-99` at `28408ed`, Verify green, judge never ran — resume it with
+  `agentic-workflow/ralph/sandbox.sh ekoepplin/agentic-toolbox 99`; do **not** run `pi-afk.sh` by hand in a
+  sandbox, see MATT-WORKFLOW §5), #108, #166, #168.
+
 ## Retro (2026-12-13, #95) — the owner reads this and `gh issue list --label needs-triage`
 
 - Merged: #95 (PR #173, `3dcfc24`). Every launcher run now leaves one JSON record in
@@ -17,7 +44,8 @@
   nested array fails, a filter passed as a jq argument is evaluated against the *caller's* input (so `rate($sel)`
   silently indexed the wrong thing), and an apostrophe inside a single-quoted jq filter closes it. Prefer inline
   arithmetic in defs over filter-valued parameters.
-- Open backlog after this: #99 (branch pushed, judge blocked on quota), #108, #166, #168.
+- Open backlog then: #99 (branch pushed, judge blocked on quota), #108, #166, #168. *(Superseded by the
+  2026-12-15 retro above: #95 landed, and its report needed one follow-up fix.)*
 
 ## Retro (2026-12-13, #167) — the owner reads this and `gh issue list --label needs-triage`
 
@@ -47,7 +75,7 @@ Open owner decisions: none.
 - #143 added the TDD contract: refine plans a committed test at an agreed seam for every behavioural AC, Qwen commits the failing test first, and `ralph_red_green` checks each new test fails on base + test alone.
 - **Critical finding:** the code-review skill is NOT loaded in the sandbox. `.agents/skills/` is gitignored, `~/.agents/` is empty in the sandbox. Pi only expands `/skill:` for skills on disk. So `/skill:code-review` in the review prompt is just text Opus sees and improvises from. The review works because Opus is smart, not because the skill's two-axis structure is followed. This affects #166, #167, #168.
 - Filed #166 (Qwen self-review pass), #167 (paste the code-review skill into the review prompt), #168 (grill phase: Opus stress-tests the plan for unstated assumptions before build).
-- #99 (skip refine when the plan is usable) ran but hit Opus 429 at the judge phase. The branch `ralph/issue-99` is pushed at `28408ed`, Verify green. To resume: `sbx exec ralph-ekoepplin-agentic-toolbox bash -c 'cd ~/repos/ekoepplin-agentic-toolbox && RALPH_PHASE=judge RALPH_REVIEWS=0 agentic-workflow/ralph/pi-afk.sh 99'`.
+- #99 (skip refine when the plan is usable) ran but hit Opus 429 at the judge phase. The branch `ralph/issue-99` is pushed at `28408ed`, Verify green. Resume it with `agentic-workflow/ralph/sandbox.sh ekoepplin/agentic-toolbox 99` (see the 2026-12-15 retro; the `sbx exec … pi-afk.sh` command written here earlier was withdrawn by #176).
 - Opus quota recovered around 17:20 UTC after ~45 minutes of 429s. The earlier outage (16:36–17:22) blocked #99's judge and three other runs.
 
 Open owner decisions: none.
