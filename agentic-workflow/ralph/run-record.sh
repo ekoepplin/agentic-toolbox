@@ -88,18 +88,22 @@ case "${1:-}" in
     [[ -n "$log" && -r "$log" ]] || usage
     jq -rs '
       def n: if type == "number" then . else 0 end;
+      # Green means the run ended 0 *and* opened a PR. Exit 0 alone is not a
+      # win: a run killed mid-phase can still leave 0 behind, and counting it
+      # made the table report a green rate above the truth (#95).
+      def ok: ((.exit | n) == 0) and ((.pr // "") != "");
       def n($f): (.[$f] // 0) | n;
       # Every def below runs on one array of records: the whole log, or one
       # group. Percentages are written out inline; a jq filter passed as an
       # argument would be evaluated against the the input of the caller, not the group.
       def mean($f): if length == 0 then "0" else ((((map(n($f)) | add) / length) * 10) | floor / 10 | tostring) end;
-      def green: if length == 0 then "0%" else ((((map(select((.exit | n) == 0)) | length) * 1000) / length) | floor / 10 | tostring) + "%" end;
+      def green: if length == 0 then "0%" else ((((map(select(ok)) | length) * 1000) / length) | floor / 10 | tostring) + "%" end;
       def per($key): group_by(.[$key] // "?")[]
         | [ (.[0][$key] // "?" | tostring), (length | tostring),
             green,
             mean("iterations"), mean("review_rounds") ];
       (["runs", (length | tostring)],
-       ["green", (length | tostring) + " of " + (length | tostring) + " (" + green + ")"],
+       ["green", (map(select(ok)) | length | tostring) + " of " + (length | tostring) + " (" + green + ")"],
        ["mean iterations", mean("iterations")],
        ["mean review rounds", mean("review_rounds")],
        ["review-fail rate", if length == 0 then "0%" else (((map(select((.review_rounds | n) > 0)) | length) * 1000 / length) | floor / 10 | tostring) + "%" end],

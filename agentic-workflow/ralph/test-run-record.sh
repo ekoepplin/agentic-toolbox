@@ -85,6 +85,16 @@ done
 "$here/run-record.sh" report "$tmp/empty.jsonl" >/dev/null 2>&1 \
   || bad "report: an empty log changed the exit code"
 
+# Green means exit 0 *and* a PR. A run killed mid-phase leaves exit 0 behind
+# with no PR, and counting it made the table overstate the green rate (#95).
+"$here/run-record.sh" record o/r 13 "$log" exit=0 pr= >/dev/null 2>&1
+out="$("$here/run-record.sh" report "$log" 2>&1 | tr '\t' ' ')"
+# The log now holds four records, one of them green (issue 7). The record with
+# exit 0 and no PR must not join it.
+[[ "$(sed -n 2p <<<"$out")" == 4 ]] || bad "report: the run count is wrong ($(sed -n 2p <<<"$out"))"
+[[ "$(sed -n 4p <<<"$out")" == "1 of 4 (25%)" ]] \
+  || bad "report: exit 0 without a PR counted as green ($(sed -n 4p <<<"$out"))"
+
 # --- driver half ----------------------------------------------------------------
 # The driver's phases are stubbed; the record it leaves must hold the counts
 # the run left in its own log, and exactly one line per run.
