@@ -2,7 +2,8 @@
 # test-stale-clone — a kept sandbox clone is never trusted (#176). Two halves:
 #   sync   the phase body fetches and pins the clone to the ref the run asked
 #          for, so a clone left on a detached HEAD at an old commit runs the
-#          current scripts; a fresh clone is made on that ref.
+#          current scripts; a fresh clone is made on that ref. With
+#          RALPH_BASE_REF unset, that ref follows origin, not HEAD (#199).
 #   guard  pi-afk.sh refuses an unknown RALPH_PHASE instead of falling through
 #          to the full loop, which would start qwen in the Opus sandbox.
 # Stubs sbx, docker and pi; throwaway git repos. No sandbox, no model, no
@@ -79,6 +80,23 @@ PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$sync_only
 printf %s \"\$(sync o-r $first)\" >/dev/null" || bad "sync: a fresh clone failed"
 [[ "$(git -C "$clone" rev-parse HEAD)" == "$first" ]] \
   || bad "sync: a fresh clone is at $(git -C "$clone" rev-parse --short HEAD), want $first"
+
+# With RALPH_BASE_REF unset, the driver's base ref must follow origin (#199):
+# the kept clone is still on $first, origin gets a new commit, and the base
+# phase must report that commit. The default is read out of sandbox.sh and the
+# whole phase body runs in base mode, as the driver runs it.
+printf 'three\n' > "$seed/file"
+git -C "$seed" add file
+git -C "$seed" -c user.name=t -c user.email=t@t commit -q -m three
+git -C "$seed" push -q origin master
+third="$(git -C "$seed" rev-parse HEAD)"
+refline="$(grep '^BASE_REF=' "$here/sandbox.sh")"
+[[ -n "$refline" ]] || bad "base ref: cannot read BASE_REF= out of sandbox.sh"
+ref="$(unset RALPH_BASE_REF; BASE_DEFAULT=master; eval "$refline"; printf %s "$BASE_REF")"
+sha="$(PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$body" ralph o-r t-r 1 "$ref" base master)" \
+  || bad "base ref: the base phase failed for ref '$ref'"
+[[ "$sha" == "$third" ]] \
+  || bad "base ref: unset RALPH_BASE_REF reported ${sha:0:7} (ref '$ref'), want origin/master ${third:0:7}"
 
 # --- guard half ------------------------------------------------------------------
 # An old pi-afk.sh has no phase support: RALPH_PHASE=judge must not reach the

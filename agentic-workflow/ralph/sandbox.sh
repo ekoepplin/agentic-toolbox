@@ -299,8 +299,14 @@ carry() {
 # than to a branch that may not exist there.
 DEFAULT_BRANCH="$(ralph_default_branch "$TARGET")" ||
   die "cannot read $TARGET's default branch on GitHub"
-BASE_SHA="$(sbx exec "$NAME" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE" "${RALPH_BASE_REF:-HEAD}" base "$DEFAULT_BRANCH")" \
-  || die "cannot resolve the base scripts' commit (${RALPH_BASE_REF:-HEAD})"
+# The base's scripts default to origin/<its default branch>, which sync()'s
+# fetch advances. Not HEAD: in a kept clone HEAD is whatever an earlier run
+# left checked out, so pinning to it kept days-old scripts (#199).
+BASE_DEFAULT="$(ralph_default_branch "$BASE_REPO")" ||
+  die "cannot read $BASE_REPO's default branch on GitHub"
+BASE_REF="${RALPH_BASE_REF:-origin/$BASE_DEFAULT}"
+BASE_SHA="$(sbx exec "$NAME" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE" "$BASE_REF" base "$DEFAULT_BRANCH")" \
+  || die "cannot resolve the base scripts' commit ($BASE_REF)"
 say "$TARGET#$ISSUE: Opus in $NAME, qwen in $BUILD, base scripts at ${BASE_SHA:0:7}, target at origin/$DEFAULT_BRANCH"
 
 if [[ $force -eq 0 ]] && phase "$NAME" check; then
