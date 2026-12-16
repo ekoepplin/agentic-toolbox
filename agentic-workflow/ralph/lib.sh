@@ -156,7 +156,7 @@ ralph_verify_cmds() {
 # `## Hidden checks`, one per line; blank lines and `#` comments are dropped.
 ralph_hidden_cmds() {
   printf '%s\n' "$1" | awk '
-    /^## / { in_hidden = ($0 ~ /^## Hidden checks[[:space:]]*$/); next }
+    /^[[:space:]]*## / { in_hidden = ($0 ~ /^[[:space:]]*## Hidden checks[[:space:]]*$/); next }
     in_hidden && /^```/ { if (fence) exit; fence = 1; next }
     fence && $0 !~ /^[[:space:]]*(#|$)/ { print }
   '
@@ -165,7 +165,7 @@ ralph_hidden_cmds() {
 # ralph_strip_hidden — stdin→stdout filter: drops the `## Hidden checks`
 # section (up to the next `## ` heading or EOF); everything else passes.
 ralph_strip_hidden() {
-  awk '/^## / { skip = ($0 ~ /^## Hidden checks[[:space:]]*$/) } !skip'
+  awk '/^[[:space:]]*## / { skip = ($0 ~ /^[[:space:]]*## Hidden checks[[:space:]]*$/) } !skip'
 }
 
 # ralph_plan_files <body> — the paths in the first ```files block of the
@@ -341,7 +341,12 @@ ralph_opus_hidden() {
     | "$RALPH_ROOT/.devcontainer/as-bot.sh" pi -a -p --no-session --model "${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" --tools read,grep,find,ls) > "$3" 2> "$err" || rc=$?
   git -C "$PROJECT_ROOT" worktree remove --force "$wt"
   ralph_infra_error "$(cat "$3")" "$err" "$rc" && return 2
-  [[ "$(grep -c '^## Hidden checks[[:space:]]*$' "$3")" -eq 1 ]] || return 1
+  # Prose around the section is tolerated, exactly as the review gate takes the
+  # last `RALPH-REVIEW:` line wherever it appears: pi's print-mode system prompt
+  # pushes an assistant-style reply, and on a contract ticket — whose ACs are
+  # long shell commands with nothing to grep — Opus answers with clarifying
+  # questions instead of the bare section (#177). One section, wherever it sits.
+  [[ "$(grep -cE '^[[:space:]]*## Hidden checks[[:space:]]*$' "$3")" -eq 1 ]] || return 1
   n="$(ralph_hidden_cmds "$(cat "$3")" | wc -l | tr -d ' ')"
   [[ "$n" -ge 1 && "$n" -le 3 ]] || return 1
   while IFS= read -r cmd; do [[ "$cmd" =~ $re ]] || return 1; done <<EOF

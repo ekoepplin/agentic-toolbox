@@ -40,5 +40,75 @@ infra 0 'x' 'Error: 529 overloaded_error' 0                                 # er
 infra 0 'x' 'rate limit reached' 0
 infra 1 'The plan needs a test for the 429 case, so I left it open.' '' 0  # an answer, not a failure
 
+# The hidden-check section is found wherever it sits, as the review verdict is
+# (#177): pi's print-mode system prompt pushes an assistant-style reply, and on a
+# contract ticket — whose ACs are long shell commands with nothing to grep —
+# Opus answers with prose around the section instead of the bare section.
+hidden() { # <answer> — one section, 1-3 commands, and the prose survives stripping
+  printf '%s\n' "$1" > "$tmp/hidden.md"
+  [[ "$(grep -cE '^[[:space:]]*## Hidden checks[[:space:]]*$' "$tmp/hidden.md")" -eq 1 ]] \
+    || { echo "hidden: no single section" >&2; fails=$((fails + 1)); return; }
+  n="$(ralph_hidden_cmds "$(cat "$tmp/hidden.md")" | wc -l | tr -d ' ')"
+  [[ "$n" -ge 1 && "$n" -le 3 ]] \
+    || { echo "hidden: $n commands, want 1-3" >&2; fails=$((fails + 1)); }
+  # Stripping is what keeps the checks away from the build sandbox. Prose before
+  # the section survives; everything from the heading on is dropped, which is
+  # right: a ticket body has nothing after its Hidden checks section.
+  ralph_strip_hidden < "$tmp/hidden.md" | grep -q 'PROSE-MARK' \
+    || { echo "hidden: stripping the section also lost the leading prose" >&2; fails=$((fails + 1)); }
+}
+
+hidden 'PROSE-MARK before.
+
+## Hidden checks
+
+```bash
+bash scripts/check.sh  # AC1
+```
+'
+hidden 'PROSE-MARK leads.
+
+## Hidden checks
+
+```bash
+make check  # AC1, AC2
+bash -n agentic-workflow/ralph/lib.sh  # AC3
+```
+'
+hidden 'PROSE-MARK, then an indented heading.
+
+  ## Hidden checks
+
+```bash
+grep -q AC3 spec.md  # AC3
+```
+'
+
+# A ticket whose ACs are long shell commands (#177): one long line is one command.
+long="$(printf 'x%.0s' $(seq 1 400))"
+hidden "PROSE-MARK on a contract ticket.
+
+## Hidden checks
+
+\`\`\`bash
+grep -q '$long' docs/spec.md  # AC1
+\`\`\`
+"
+
+# Two sections is still a failure: the loop cannot pick one.
+two='## Hidden checks
+
+```bash
+echo a  # AC1
+```
+
+## Hidden checks
+
+```bash
+echo b  # AC2
+```'
+[[ "$(printf '%s\n' "$two" | grep -cE '^[[:space:]]*## Hidden checks[[:space:]]*$')" == 2 ]] \
+  || { echo "hidden: two sections must not read as one" >&2; fails=$((fails + 1)); }
+
 [[ $fails -eq 0 ]] || { echo "test-verdicts: $fails failed" >&2; exit 1; }
 echo "test-verdicts: ok"
