@@ -105,13 +105,37 @@ mkpr() { # n [verdict] [head] [failing-checks]
 addfile() { echo "$2" >> "$D/st/pr/$1/files"; }
 
 PARALLEL=2; E2E_RC=0; RC=0; MERGE_RC=""
+# A looping orchestrate.sh must fail this test, not hang whatever runs it: an
+# unfinished build of #108 spun inside the build sandbox for 75 minutes
+# (169,172 identical `starting` lines) until it was killed by hand. A watchdog
+# kills the run after ORCH_TEST_LIMIT seconds (no GNU timeout on a bare Mac).
+ORCH_TEST_LIMIT="${ORCH_TEST_LIMIT:-60}"
 run_orch() { # <spec> — runs orchestrate.sh; result in $RC, output in $D/out
+  local pid dog
   RC=0
   env GH_LOG="$D/gh.log" ST="$D/st" PATH="$D:$PATH" \
     ORCH_SANDBOX="$D/sandbox.sh" ORCH_CACHE="$D/cache" \
     ORCH_POLL=0 ORCH_BACKOFF=0 ORCH_PARALLEL="$PARALLEL" \
     MAKE_E2E_RC="$E2E_RC" MERGE_RC="$MERGE_RC" \
-    bash "$ORCH" o/r "$1" > "$D/out" 2> "$D/err" || RC=$?
+    bash "$ORCH" o/r "$1" > "$D/out" 2> "$D/err" &
+  pid=$!
+  # Mark first, then kill: once the run dies, wait returns and stops this dog.
+  # The dog takes its sleep down with it and holds no output fd, or a pipe on
+  # this test would stay open until the sleep ran out.
+  (
+    sleep "$ORCH_TEST_LIMIT" & s=$!
+    trap 'kill "$s" 2>/dev/null; exit 0' TERM
+    wait "$s"
+    kill -0 "$pid" 2>/dev/null && touch "$D/hung" && kill -9 "$pid" 2>/dev/null
+  ) > /dev/null 2>&1 &
+  dog=$!
+  wait "$pid" || RC=$?
+  kill "$dog" 2>/dev/null || true
+  wait "$dog" 2>/dev/null || true
+  if [[ -e "$D/hung" ]]; then
+    fail "orchestrate.sh o/r $1 still running after ${ORCH_TEST_LIMIT}s — killed (a restart loop?)"
+    rm -f "$D/hung"
+  fi
 }
 ln() { grep -nF -e "$1" "$D/gh.log" | head -n1 | cut -d: -f1; }   # first line no.
 count() { grep -cF -e "$1" "$D/gh.log" || true; }
