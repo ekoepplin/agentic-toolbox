@@ -1,5 +1,25 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-16, #108 shipped, spec #77 closed) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged: **#108** (PR #197, `orchestrate.sh`). **Spec #77 is closed**: all 17 sub-issues are done. **No open
+  issues remain.**
+- **The previous retro's diagnosis of #108 was wrong.** The 75-minute spin was never in committed code.
+  `test-orchestrate.sh` passes on `13a9dbe` (the code at the time of the spin) and on `50a2569`, on the Mac and in the
+  Linux build sandbox. What spun was qwen's uncommitted, mid-iteration-2 edit. `50a2569` closes the gap that edit was
+  working on (a failed `gh pr merge` now marks the ticket handled), and every `handle` path now marks it.
+  **Lesson: before fixing what a log shows, pin down which code produced it.** The reflog timestamps settled
+  this in one command; the stub experiments of the last batch never could.
+- **What did ship as a guard:** a watchdog in `test-orchestrate.sh`'s `run_orch`. A looping run now fails the case
+  after `ORCH_TEST_LIMIT` s instead of hanging the sandbox. Checked against a script that never exits: 11 of 11
+  cases fail. Two traps on the way, both fixed: the dog raced its own `touch` against `wait`, and an orphaned `sleep`
+  held the test's stdout open, which stretched a 3 s run to 64 s.
+- **The Opus judge never ran on #108.** I reviewed it against its 7 ACs by hand (case map in PR #197). AC1 is
+  proved against fake `gh` only; the first real `orchestrate.sh` run on a spec is the live check.
+- **Follow-ups worth a ticket** (unfiled, small): `build_model` records `qwen` instead of `vllm-hpzgx/qwen`, so
+  the run report cannot compare models; a SIGKILLed run records `exit: 0`.
+
+
 ## Retro (2026-12-16, closing out: #108 not shipped) — the owner reads this and `gh issue list --label needs-triage`
 
 - **Nothing merged this batch, and that is the finding.** #108 is the last runnable ticket in the queue and I
@@ -19,7 +39,7 @@
   `/home/agent/.cache/ralph/ekoepplin-agentic-toolbox/issue-108`, branch `ralph/issue-108`, head `50a2569`
   (898-line patch recovered). No PR: the ticket is `needs-triage`, its ACs are unmet, and shipping it on a guess
   about the loop is worse than leaving it.
-- **Queue state:** #108 (`needs-triage`) and #77 (the parent spec, not runnable). Everything else is closed —
+- **Queue state then:** #108 (`needs-triage`) and #77 (the parent spec, not runnable). Everything else is closed —
   #176, #175, #95 + follow-up, #99, #166, #168, #184, #185, #186, #189, #177.
 - **The shape of the sessions, for the record:** five tickets were shipped by ralph itself (#175, #99, #166,
   #184, #185) and six by hand (#176, #95 follow-up, #189, #186, #177, and the retros). The hand-written ones are
