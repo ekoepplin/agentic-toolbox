@@ -39,7 +39,7 @@
   checking open PRs first. I commented on #201 and left it, and #202 (its follow-up: `RALPH_BASE_REF=<branch>`
   pins to a stale local branch) open for that session. **Before picking a ticket, check `gh pr list` for an open
   PR on it.**
-- Open: #202 (owned by the other session), PR #201 (conflicts with master now).
+- Open then: #202 (fixed later by PR #205) and PR #201 (closed, superseded by #203).
 
 
 ## Retro (2026-12-16, #108 shipped, spec #77 closed) — the owner reads this and `gh issue list --label needs-triage`
@@ -58,7 +58,7 @@
   held the test's stdout open, which stretched a 3 s run to 64 s.
 - **The Opus judge never ran on #108.** I reviewed it against its 7 ACs by hand (case map in PR #197). AC1 is
   proved against fake `gh` only; the first real `orchestrate.sh` run on a spec is the live check.
-- **Follow-ups worth a ticket** (unfiled, small): `build_model` records `qwen` instead of `vllm-hpzgx/qwen`, so
+- **Follow-ups then** (done in PR #200): `build_model` records `qwen` instead of `vllm-hpzgx/qwen`, so
   the run report cannot compare models; a SIGKILLed run records `exit: 0`.
 
 
