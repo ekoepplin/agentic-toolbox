@@ -1,5 +1,27 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-16, #95 follow-ups + #199) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged: PR #200 (run records: the real build model, and a killed run's signal) and PR #203 (#199: base
+  scripts default to `origin/<default>`, not `HEAD`).
+- **#200:** `build_model` is now read back from pi-once.sh's `backend=… model=…` log line (`vllm-hpzgx/qwen:high`,
+  not the driver's `qwen`). A TERM/INT/HUP records 143/130/129 at once. It used to record `exit: 0`: bash
+  died and the EXIT trap saw the last command's status. A plain trap would wait for the foreground `sbx exec`,
+  so `phase()` now runs it in the background and waits on it. Checked live: a backgrounded `sbx exec` keeps output
+  and exit code. SIGKILL leaves no record (documented).
+- **#199 was my #176 fix only half done**, and I had seen the symptom (`base scripts at a2206b1` on #166) and
+  written it off. With `RALPH_BASE_REF` unset, the driver pinned to `HEAD`, a no-op in a kept clone. Live, the
+  Opus sandbox's base clone was at `c6f29e2`, hours stale; the fix moved it to `730670a`. The #176 test missed it
+  because its fixture clone was made after both pushes, so its local `master` was already current. **Lesson:
+  a fixture must have the stale state the bug needs, not a convenient fresh one; and an odd sha in a log is a
+  bug until shown otherwise.**
+- **Collision:** another session (same bot) had already opened PR #201 for #199 at 06:24; I merged #203 without
+  checking open PRs first. I commented on #201 and left it, and #202 (its follow-up: `RALPH_BASE_REF=<branch>`
+  pins to a stale local branch) open for that session. **Before picking a ticket, check `gh pr list` for an open
+  PR on it.**
+- Open: #202 (owned by the other session), PR #201 (conflicts with master now).
+
+
 ## Retro (2026-12-16, #108 shipped, spec #77 closed) — the owner reads this and `gh issue list --label needs-triage`
 
 - Merged: **#108** (PR #197, `orchestrate.sh`). **Spec #77 is closed**: all 17 sub-issues are done. **No open
