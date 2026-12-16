@@ -86,7 +86,7 @@ remove_running() {
   for x in $running; do [[ "$x" == "$1" ]] || out="$out $x"; done
   running="$out"
 }
-n_running() { local out=""; set -- $running; printf %s "$#"; }
+n_running() { set -- $running; printf %s "$#"; }
 restarts() { cat "$w/$1.restarts" 2>/dev/null || echo 0; }
 bump_restarts() { echo $(( $(restarts "$1") + 1 )) > "$w/$1.restarts"; }
 
@@ -150,7 +150,7 @@ merge_and_maybe_stop() { # pr n — merge, record; sandbox-e2e when the PR touch
   fi
   gh pr merge "$pr" --repo "$R" --merge --admin --delete-branch \
     || { rep_skip="$rep_skip- skipped #$n (merge failed)
-"; return; }
+"; mark_handled "$n"; return; }
   say "merged $pr"
   rep_merged="$rep_merged- merged $pr → #$n
 "

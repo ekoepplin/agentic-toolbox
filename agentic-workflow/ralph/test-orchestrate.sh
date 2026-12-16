@@ -53,6 +53,7 @@ case "$1:$2" in
       files) cat "$ST/pr/$n/files" 2>/dev/null ;;
     esac ;;
   pr:merge)
+    [ -z "${MERGE_RC:-}" ] || exit "$MERGE_RC"
     rm -f "$ST/open/${3##*/pull/}" ;;
   issue:close)
     rm -f "$ST/open/$3" ;;
@@ -72,6 +73,7 @@ echo "start $n" >> "$GH_LOG"
 mkdir -p "$ST/starts"
 k=$(( $(cat "$ST/starts/$n" 2>/dev/null || echo 0) + 1 ))
 echo "$k" > "$ST/starts/$n"
+[ "$k" -le 10 ] || exit 9   # a runaway restart loop must fail the test, not hang it
 codes="$(cat "$ST/rc/$n" 2>/dev/null || echo 0)"
 code="$(echo $codes | awk -v k="$k" '{ printf "%s", (k <= NF) ? $k : $NF }')"
 case "$code" in
@@ -102,13 +104,13 @@ mkpr() { # n [verdict] [head] [failing-checks]
 }
 addfile() { echo "$2" >> "$D/st/pr/$1/files"; }
 
-PARALLEL=2; E2E_RC=0; RC=0
+PARALLEL=2; E2E_RC=0; RC=0; MERGE_RC=""
 run_orch() { # <spec> — runs orchestrate.sh; result in $RC, output in $D/out
   RC=0
   env GH_LOG="$D/gh.log" ST="$D/st" PATH="$D:$PATH" \
     ORCH_SANDBOX="$D/sandbox.sh" ORCH_CACHE="$D/cache" \
     ORCH_POLL=0 ORCH_BACKOFF=0 ORCH_PARALLEL="$PARALLEL" \
-    MAKE_E2E_RC="$E2E_RC" \
+    MAKE_E2E_RC="$E2E_RC" MERGE_RC="$MERGE_RC" \
     bash "$ORCH" o/r "$1" > "$D/out" 2> "$D/err" || RC=$?
 }
 ln() { grep -nF -e "$1" "$D/gh.log" | head -n1 | cut -d: -f1; }   # first line no.
@@ -226,6 +228,16 @@ issue 1; subs 10 1; rc 1 "2 0"; mkpr 1
 run_orch 10
 [[ "$(count 'start 1')" -eq 2 ]] || fail "g-2: $(count 'start 1') starts, want 2 (one restart)"
 [[ "$(count 'gh pr merge ')" -eq 1 ]] || fail "g-2: not merged after the restart"
+
+# (g-merge) a failing gh pr merge marks the ticket handled: no restart loop.
+setup
+MERGE_RC=1
+issue 1; subs 10 1; mkpr 1
+run_orch 10
+[[ "$(count 'start 1')" -eq 1 ]] || fail "g-merge: $(count 'start 1') starts, want 1 (no restart after a failed merge)"
+[[ "$(count 'gh pr merge ')" -eq 1 ]] || fail "g-merge: $(count 'gh pr merge ') merges, want 1"
+report 10 | grep -q 'skipped #1 (merge failed)' || fail "g-merge: #1 not named as skipped"
+MERGE_RC=""
 
 [[ $fails -eq 0 ]] || { echo "test-orchestrate: $fails failed" >&2; exit 1; }
 echo "test-orchestrate: ok"
