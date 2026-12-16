@@ -1,5 +1,31 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-16, closing out: #108 not shipped) — the owner reads this and `gh issue list --label needs-triage`
+
+- **Nothing merged this batch, and that is the finding.** #108 is the last runnable ticket in the queue and I
+  stopped short of shipping it.
+- **I could not reproduce the infinite loop, so I did not ship a fix for it.** A bounded `ORCH_START_RETRIES`
+  changed nothing under any stub I built — launcher exiting 1, 2, 3 or 7, the unfixed code behaved identically.
+  Shipping it would have been a speculative fix for a failure mode I never observed.
+- **What is established:** the spin's signature (169,172 `starting o/r#1` lines with no `handle` between them)
+  means the ticket never entered `running` *and* was never marked handled. Only `start` failing between
+  `echo $! > pid` and `running="$running $n"` does that. And `test-orchestrate.sh`'s own stub already carries
+  `[ "$k" -le 10 ] || exit 9` — "a runaway restart loop must fail the test, not hang it" — so #108's author knew
+  the shape and guarded the test, not the script.
+- **The next move is to reproduce it for real**, not in a stub: `orchestrate.sh` against `o/r` with a
+  `sandbox.sh` that is executable but fails inside `sync`, watching `running`/`handled`. Then the fix is one
+  line in `start`, or the ticket's evidence is wrong.
+- **The work is not lost.** #108's three commits sit in the build sandbox at
+  `/home/agent/.cache/ralph/ekoepplin-agentic-toolbox/issue-108`, branch `ralph/issue-108`, head `50a2569`
+  (898-line patch recovered). No PR: the ticket is `needs-triage`, its ACs are unmet, and shipping it on a guess
+  about the loop is worse than leaving it.
+- **Queue state:** #108 (`needs-triage`) and #77 (the parent spec, not runnable). Everything else is closed —
+  #176, #175, #95 + follow-up, #99, #166, #168, #184, #185, #186, #189, #177.
+- **The shape of the sessions, for the record:** five tickets were shipped by ralph itself (#175, #99, #166,
+  #184, #185) and six by hand (#176, #95 follow-up, #189, #186, #177, and the retros). The hand-written ones are
+  the ones whose tests needed a sandbox or a real model call; the loop shipped the ones it could verify itself.
+
+
 ## Retro (2026-12-16, fourth batch: #186, #177) — the owner reads this and `gh issue list --label needs-triage`
 
 - Merged, both by hand rather than through the loop: **#186** (PR #193 — a split parent takes `needs-triage`
