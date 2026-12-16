@@ -1,5 +1,25 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-16, #202) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged: PR #205 (#202: a bare `RALPH_BASE_REF=<branch>` pins to
+  `refs/remotes/origin/<branch>`, not the clone's stale local branch; sha and
+  local-only branch unchanged). #199's fix was the default; this was the
+  explicit ref. Repo's open-issue list is empty again.
+- **sprungjob#90 is blocked on infra, not code:** both runs finished green
+  (qwen iter 1/2, self-review clean, verify green, branch pushed at `1fb89f8`)
+  and exit 2 came from an Opus **429** on the hidden-check call — #175's path
+  working as designed. Opus stayed 429 for ~10 min of probing, even a "say ok"
+  prompt. **Continue = rerun `sandbox.sh ekoepplin/sprungjob 90` when Opus
+  answers**; the build side needs no redo.
+- **Traps re-confirmed while testing:** the test's `sync` invocation needs the
+  `\"\$(...)\")` quoting (single quotes make the inner shell echo the script
+  text instead of running it); `sync()` prints the clone's **dir**, so a case
+  must assert the clone's HEAD afterwards, not the captured output; the
+  remote-tracking rewrite is `refs/remotes/**origin**/$ref`, and the first
+  attempt at `refs/remotes/$ref` silently did nothing.
+
+
 ## Retro (2026-12-16, #95 follow-ups + #199) — the owner reads this and `gh issue list --label needs-triage`
 
 - Merged: PR #200 (run records: the real build model, and a killed run's signal) and PR #203 (#199: base
