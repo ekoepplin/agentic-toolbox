@@ -46,7 +46,11 @@ second="$(git -C "$seed" rev-parse HEAD)"
 clone="$tmp/home/repos/o-r"
 mkdir -p "$tmp/home/repos"
 git clone -q "$origin" "$clone"
+# A kept clone's local master is as old as its checkout: only a fetch has run
+# since. (Cloned after both pushes, master would already be current and hide
+# #199.)
 git -C "$clone" checkout -q --detach "$first"
+git -C "$clone" branch -q -f master "$first"
 [[ "$(git -C "$clone" rev-parse HEAD)" == "$first" ]] || bad "sync: the test clone is not at the old commit"
 
 # The phase body, taken from sandbox.sh and run against a stubbed sbx: this is
@@ -67,7 +71,7 @@ chmod +x "$tmp/bin/flock"
 printf '[url "%s"]\n\tinsteadOf = https://github.com/o-r.git\n' "$origin" >> "$GIT_CONFIG_GLOBAL"
 # $0 is the placeholder bash -c expects; o-r and the ref are sync's arguments.
 out="$(PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$sync_only
-printf %s \"\$(sync o-r master)\"")" || bad "sync: sync() failed"
+printf %s \"\$(sync o-r origin/master)\"")" || bad "sync: sync() failed"
 [[ "$(git -C "$clone" rev-parse HEAD)" == "$second" ]] \
   || bad "sync: the clone is at $(git -C "$clone" rev-parse --short HEAD), want origin/master ($second)"
 [[ "$(git -C "$clone" rev-parse --abbrev-ref HEAD)" == HEAD ]] \
@@ -79,6 +83,20 @@ PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$sync_only
 printf %s \"\$(sync o-r $first)\" >/dev/null" || bad "sync: a fresh clone failed"
 [[ "$(git -C "$clone" rev-parse HEAD)" == "$first" ]] \
   || bad "sync: a fresh clone is at $(git -C "$clone" rev-parse --short HEAD), want $first"
+
+# The driver's default base ref (RALPH_BASE_REF unset) on a kept, stale clone:
+# the whole phase body in `base` mode, the call that prints "base scripts at",
+# must report origin's new commit (#199). It was `HEAD`, a no-op pin.
+rm -rf "$clone"
+git clone -q "$origin" "$clone"
+git -C "$clone" checkout -q --detach "$first"
+git -C "$clone" branch -q -f master "$first"
+git -C "$clone" update-ref refs/remotes/origin/master "$first"
+ref_line="$(grep -m1 '^BASE_REF=' "$here/sandbox.sh")" || bad "base: no BASE_REF= line in sandbox.sh"
+ref="$(unset RALPH_BASE_REF; BASE_DEFAULT_BRANCH=master; eval "$ref_line"; printf %s "$BASE_REF")"
+got="$(PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$body" ralph o-r o-r 7 "$ref" base master 2>/dev/null)" \
+  || bad "base: the phase body failed in base mode"
+[[ "$got" == "$second" ]] || bad "base: base scripts at ${got:0:7}, want origin/master ${second:0:7} (default ref: $ref)"
 
 # --- guard half ------------------------------------------------------------------
 # An old pi-afk.sh has no phase support: RALPH_PHASE=judge must not reach the
