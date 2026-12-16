@@ -13,12 +13,15 @@ mkdir -p "$tmp/bin" "$tmp/target"
 cat > "$tmp/bin/gh" <<'STUB'
 #!/bin/bash
 echo "$*" >> "$STUB_LOG"
-case "$*" in
+STUB_ARGS="$*"
+case "$STUB_ARGS" in
   "repo view"*) echo master ;;
+  "issue view 11 "*|*"issue view 11 "*) printf 'Parent: #7\n## Acceptance criteria\n\n- [ ] the child works\n' ;;
   "issue view"*"--jq .title"*) echo "Ticket" ;;
   "issue view"*"--jq .body"*) printf '## Acceptance criteria\n\n- [ ] works\n' ;;
   "issue view"*) echo "" ;;
   "api"*) echo "[]" ;;
+  *"--jq .id"*) n="${STUB_ARGS##*issues/}"; n="${n%%/*}"; echo $((1000 + n)) ;;
 esac
 STUB
 # pi: the first $PI_FAILS calls fail like a 429, then it answers $PI_ANSWER.
@@ -66,6 +69,33 @@ expect "$rc/$calls/$labelled" "1/2/yes" "429 once, then a verdict"
 
 run 1 "I looked at the code; the plan is unclear."   # answers without a verdict: 3 attempts
 expect "$rc/$calls/$labelled" "1/4/yes" "429 once, then real answers without a verdict"
+
+# A split parent is a container: it loses `ready-for-agent` and gains
+# `needs-triage`, so the next run does not refine it again (#186).
+run 1 "RALPH-REFINE: split 11"
+expect "$rc" "0" "a split ends the run 0"
+expect "$(grep -c -- '--add-label needs-triage --remove-label ready-for-agent' "$STUB_LOG")" "1" "the split parent is relabelled"
+expect "$(grep -c 'issue edit 11' "$STUB_LOG")" "0" "a split child is never relabelled"
+
+# The relabelling is best-effort: when it fails, the run still ends 0.
+cat > "$tmp/bin/gh" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$STUB_LOG"
+case "$*" in
+  "issue edit"*) echo "gh: no such label" >&2; exit 1 ;;
+  "repo view"*) echo master ;;
+  "issue view 11 "*) printf 'Parent: #7\n## Acceptance criteria\n\n- [ ] the child works\n' ;;
+  "issue view"*"--jq .body"*) printf '## Acceptance criteria\n\n- [ ] works\n' ;;
+  "issue view"*) echo "" ;;
+  "api"*) echo "[]" ;;
+  *"--jq .id"*) n="${2##*/}"; echo $((1000 + n)) ;;
+esac
+STUB
+chmod +x "$tmp/bin/gh"
+run 1 "RALPH-REFINE: split 11"
+expect "$rc" "0" "a failing label call does not change the exit code"
+grep -q 'still carries ready-for-agent' "$tmp/out" \
+  || { echo "a failed label call is not logged to stderr" >&2; fails=$((fails + 1)); }
 
 [[ $fails -eq 0 ]] || { echo "test-refine-retry: $fails failed" >&2; exit 1; }
 echo "test-refine-retry: ok"
