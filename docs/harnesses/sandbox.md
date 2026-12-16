@@ -19,10 +19,11 @@ sbx proxy on the Mac                              own Docker Engine, no host soc
 
 ```bash
 agentic-workflow/ralph/sandbox.sh <owner/repo> <issue> [max-iters]   # from the Mac
+agentic-workflow/ralph/orchestrate.sh <owner/repo> <spec-issue>      # from the Mac: work a spec's open sub-issues to done
 make sandbox-e2e                                                     # check the whole setup
 ```
 
-Exit codes and details: MATT-WORKFLOW §5, Variant B.
+`orchestrate.sh` merges a spec's tickets through the merge gate (review `pass`, right head branch, no failing checks); `sandbox.sh` never merges. Exit codes and details: MATT-WORKFLOW §5, Variant B.
 
 **Two sandboxes per target (#149).** qwen builds in `ralph-<owner>-<repo>-build`, which is created with sandbox-scoped deny rules for every Anthropic host (`sandbox/build-deny-hosts`). Opus refines, writes and runs the hidden checks, and reviews in `ralph-<owner>-<repo>`. The driver runs one phase of `pi-afk.sh` at a time (`RALPH_PHASE=build|judge|rerefine`) and carries the branch (pushed to GitHub by the build sandbox), `verify.log` and the review feedback between them. Before qwen runs, it checks that the build sandbox gets `Blocked by local rule` from `api.anthropic.com`, and refuses otherwise.
 
