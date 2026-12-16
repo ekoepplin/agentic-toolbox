@@ -1,5 +1,31 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-16, third batch: #185, #189, #108) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged: **#185** (PR #191 — grill wired into `sandbox.sh`; #168 and #184's children both landed, so the
+  spec's grill work is done), **#189** (PR #190 — `column(1)` is not in the DHI sandbox image; found by refine
+  while planning #185, fixed by me).
+- **#189 was mine.** #95's `report` piped into `column -t`, which is Debian's `bsdextrautils` and is absent
+  from the sandbox image, so `test-run-record.sh` failed on a clean master there. #185's Verify had to shim a
+  `cat` named `column` to get past it. The report now writes raw TSV and formats only when `column` is on PATH;
+  the test runs the report on a minimal PATH and fails on master. **A test that only runs on the Mac does not
+  guard the sandbox.**
+- **#185's first failure was the hidden check, not the code.** Two review rounds with `AC3: FAILED`, handed to
+  the owner — and all three named suites passed on that exact commit, on my machine and in the sandbox. The
+  judge invented a criterion the AC does not carry (#177's family). On the rebuild after the plan changed, the
+  same ticket went green first iteration. Comment left on #185.
+- **#108 is stuck and is now `needs-triage`.** Iteration 2 spun for 75 minutes at 52% CPU: `test-orchestrate.sh`
+  ran the real `orchestrate.sh o/r 10` against its stub `gh`, `start 1` failed, and the `while :; do` loop at
+  `orchestrate.sh:308` re-started it forever — 169,172 identical `orchestrate: starting o/r#1` lines before I
+  killed it. A ticket that cannot start never leaves `queue`. Evidence and both fixes are on the ticket.
+- **A SIGKILL records `exit: 0`.** The killed #108 run left `{"exit":0,"iterations":0,"pr":""}`. The green fix
+  keeps it out of the rate, but the field is still a lie; a `TERM`/`INT` trap recording 130/143 would fix it.
+- **Two more things worth keeping:** #166's self-review has now fired on two tickets and produced findings on
+  one (missing trailing newlines, fixed in the same run); and refine keeps refusing to copy a ticket's `/skill:`
+  prompt reference even when the ticket asks for one.
+- Open backlog: **#108** (stuck, `needs-triage` — the loop fix and the test fix are on the ticket), **#186**,
+  **#177**, #77 (the parent spec, not runnable).
+
 ## Retro (2026-12-15, second batch: #99, #166, #168→#184) — the owner reads this and `gh issue list --label needs-triage`
 
 - Merged: **#99** (PR #182, first iteration), **#166** (PR #183, first iteration), **#184** (PR #187, second
@@ -19,7 +45,7 @@
   unchanged.
 - **#95's report is now trustworthy** (the green fix, PR #180): 9 records, 4 green, and the four non-green are
   exactly the two killed #99 runs and the #168/#184 splits.
-- Open backlog: **#185** (wire grill into `sandbox.sh`; #184's `grill.sh` and `RALPH_REFINE_STAMP=0` are ready
+- Open backlog then: **#185** (wire grill into `sandbox.sh`; #184's `grill.sh` and `RALPH_REFINE_STAMP=0` are ready
   for it), #108, #186, #177 (hidden-check judge on contract tickets — it is `needs-triage`, and #175 made the
   failure at least legible), #77 (the parent spec, not runnable).
 
