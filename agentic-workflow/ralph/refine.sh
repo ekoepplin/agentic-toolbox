@@ -211,6 +211,13 @@ for ((attempt = 1; attempt <= REREFINES + 1; attempt++)); do
       if [[ ! -s "$LOG" ]]; then
         ralph_link_split "$ISSUE" $children || echo "refine: linking the children of #$ISSUE failed — link them by hand (docs/agents/issue-tracker.md)" >&2
         ralph_gh issue comment "$ISSUE" --repo "$REPO" --body "refine: over the plan size limit — split into $(printf '#%s ' $children)" >/dev/null
+        # A split parent is a container, not a work item: the children are the
+        # runnable units. Leaving `ready-for-agent` on it lets the next run
+        # refine it again and either split it twice or build something that
+        # overlaps its children (#186). Best-effort: a failing label call must
+        # not change this run's exit code.
+        ralph_gh issue edit "$ISSUE" --repo "$REPO" --add-label needs-triage --remove-label ready-for-agent >/dev/null 2>&1 \
+          || echo "refine: #$ISSUE still carries ready-for-agent — the split children are $(printf '#%s ' $children); label the parent by hand" >&2
         echo "refine: #$ISSUE split into $(printf '#%s ' $children)" >&2
         exit 0
       fi ;;
