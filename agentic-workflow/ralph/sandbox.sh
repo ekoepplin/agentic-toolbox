@@ -11,7 +11,7 @@
 # Two sandboxes per target repo, kept between runs (Docker cache, clones),
 # both built from the built-in `shell` workload plus the ralph mixin
 # (sandbox/ralph/); a mixin change recreates them (#149):
-#   ralph-<owner>-<repo>         Opus: refine, re-refine, hidden checks, review
+#   ralph-<owner>-<repo>         Opus: refine, grill, re-refine, hidden checks, review
 #   ralph-<owner>-<repo>-build   qwen: iterations, Verify and the gates; it
 #                                cannot reach Anthropic (sandbox/build-deny-hosts),
 #                                so qwen cannot call Opus or see the hidden checks
@@ -248,7 +248,9 @@ target="$(sync "$2" "origin/$6")"
 cd "$target"
 issue="$3"; phase="$5"; shift 6
 if [[ "$phase" == refine ]]; then
-  "$wt/agentic-workflow/ralph/refine.sh" "$issue"
+  RALPH_REFINE_STAMP=0 "$wt/agentic-workflow/ralph/refine.sh" "$issue"
+elif [[ "$phase" == grill ]]; then
+  "$wt/agentic-workflow/ralph/grill.sh" "$issue"
 else
   RALPH_PHASE="$phase" "$wt/agentic-workflow/ralph/pi-afk.sh" "$issue" "$@"
 fi
@@ -282,6 +284,8 @@ if [[ $force -eq 0 ]] && phase "$NAME" check; then
   say "skipped refine: #$ISSUE carries a stamped, unchanged, fresh plan (--refine forces a new one)"
 else
   rc=0; phase "$NAME" refine || rc=$?
+  [[ $rc -eq 0 ]] || exit "$rc"
+  rc=0; phase "$NAME" grill || rc=$?
   [[ $rc -eq 0 ]] || exit "$rc"
 fi
 round=1; reviews=0; fresh=0; cont=0

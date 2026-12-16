@@ -90,15 +90,17 @@ scenario skip 0 check:0 build:0 judge:0 -- \
   "judge in $O RALPH_REVIEWS=0"
 grep -q "skipped refine" "$tmp/skip.out" || { echo "skip: no 'skipped refine' message"; fail=1; }
 
-scenario no-plan 0 check:2 refine:0 build:0 judge:0 -- \
+scenario no-plan 0 check:2 refine:0 grill:0 build:0 judge:0 -- \
   "check in $O" \
   "refine in $O" \
+  "grill in $O" \
   "build in $B RALPH_ROUND=1 RALPH_FRESH=0 RALPH_CONTINUE=0" \
   "carry verify.log to $O" \
   "judge in $O RALPH_REVIEWS=0"
 
-SCEN_ARGS="--refine 2" scenario force 0 refine:0 build:0 judge:0 -- \
+SCEN_ARGS="--refine 2" scenario force 0 refine:0 grill:0 build:0 judge:0 -- \
   "refine in $O args:2" \
+  "grill in $O args:2" \
   "build in $B RALPH_ROUND=1 RALPH_FRESH=0 RALPH_CONTINUE=0 args:2" \
   "carry verify.log to $O" \
   "judge in $O RALPH_REVIEWS=0 args:2"
