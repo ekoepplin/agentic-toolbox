@@ -131,7 +131,7 @@ Every launcher run, green or not, appends one JSON line to `~/.cache/ralph/runs.
 agentic-workflow/ralph/run-record.sh report ~/.cache/ralph/runs.jsonl
 ```
 
-Recording is best effort: a missing `jq`, an unwritable log or a failed comment is reported on stderr and never changes the run's exit code. Point it elsewhere with `RALPH_RUNS_LOG=<path>`.
+Recording is best effort: a missing `jq`, an unwritable log or a failed comment is reported on stderr and never changes the run's exit code. Point it elsewhere with `RALPH_RUNS_LOG=<path>`. The build model is the one `pi-once.sh` resolved and logged inside the build sandbox (`vllm-hpzgx/qwen:high`, not the driver's `qwen`); the driver's own value stays only when no build ran. A run stopped by `TERM`, `INT` or `HUP` stops its phase and records `exit` 143, 130 or 129 at once. `SIGKILL` cannot be trapped and leaves no record.
 
 #### Parallel runs
 
