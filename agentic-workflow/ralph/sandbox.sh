@@ -157,11 +157,15 @@ ITERS=0; ROUNDS=0; HIDDEN=unknown; PR=""; refines=1
 #   review      the driver's own "── judge in" line, once per judge phase
 #   hidden      pi-afk.sh's "hidden checks red on <sha>"
 record_counts() {
-  local log="$RUNS/$KEY.log" n
+  local log="$RUNS/$KEY.log" n m
   n="$(grep -oE 'green after iter [0-9]+' "$log" 2>/dev/null | tail -n1 | grep -oE '[0-9]+$' || true)"
   [[ "$n" =~ ^[0-9]+$ ]] && ITERS="$n"
   n="$(grep -c '── judge in' "$log" 2>/dev/null || true)"
   [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt 0 ] && ROUNDS=$((n - 1))
+  # The model pi-once.sh resolved in the build sandbox (#95): the driver only
+  # knows its own --model, and qwen there means whatever vLLM default is set.
+  m="$(grep -oE 'ralph-pi: backend=[^ ]+ model=[^ ]+' "$log" 2>/dev/null | tail -n1 | sed 's/.* model=//' || true)"
+  [[ -z "$m" ]] || BUILD_MODEL="$m"
   if grep -q 'hidden checks red on' "$log" 2>/dev/null; then
     HIDDEN=red
   elif [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt 0 ]; then
@@ -178,12 +182,26 @@ finish() {
   "$ROOT/agentic-workflow/ralph/run-record.sh" record "$TARGET" "$ISSUE" "$RECORD" \
     "repo=$TARGET" "issue=$ISSUE" "start=$START" "duration_s=$((end - START))" \
     "refine_model=${RALPH_REFINE_MODEL:-anthropic/claude-opus-5-5}" \
-    "build_model=${MODEL:-${RALPH_MODEL:-qwen}}" \
+    "build_model=${BUILD_MODEL:-${MODEL:-${RALPH_MODEL:-qwen}}}" \
     "review_model=${RALPH_REVIEW_MODEL:-anthropic/claude-opus-5-5}" \
     "refine_attempts=$refines" "iterations=$ITERS" "review_rounds=$ROUNDS" \
     "hidden=$HIDDEN" "exit=$rc" "pr=${PR:-}" >&2 || true
 }
 trap 'finish $?' EXIT
+# A killed run must record its signal, not the status of whatever ran last
+# (a TERM left `exit: 0` on #108). The trap stops the running phase and records
+# 128+n at once; phase() waits on its sbx exec in the background so the trap is
+# not deferred until the phase ends. SIGKILL cannot be trapped: it leaves no
+# record at all.
+PHASE_PID=""
+on_signal() {
+  [[ -z "$PHASE_PID" ]] || kill "$PHASE_PID" 2>/dev/null || true
+  finish "$1"
+  exit "$1"
+}
+trap 'on_signal 129' HUP
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
 
 kit_hash="$(cat "$KIT"/* | shasum -a 256 | cut -c1-16)"
 build_hash="$(cat "$KIT"/* "$DENY" | shasum -a 256 | cut -c1-16)"
@@ -260,8 +278,14 @@ phase() {
   local sb="$1" ph="$2"
   shift 2
   say "── $ph in $sb"
+  # In the background and waited on, so a TERM reaches on_signal at once.
   sbx exec "$@" "$sb" bash -c "$run" ralph "$BASE_REPO" "$TARGET" "$ISSUE" "$BASE_SHA" "$ph" "$DEFAULT_BRANCH" \
-    ${PI_ARGS[@]+"${PI_ARGS[@]}"}
+    ${PI_ARGS[@]+"${PI_ARGS[@]}"} < /dev/null &
+  PHASE_PID=$!
+  local rc=0
+  wait "$PHASE_PID" || rc=$?
+  PHASE_PID=""
+  return "$rc"
 }
 # carry <from> <to> <file> — copies one file of the ticket's state directory
 # (pi-afk.sh's $STATE, the same path in both sandboxes).

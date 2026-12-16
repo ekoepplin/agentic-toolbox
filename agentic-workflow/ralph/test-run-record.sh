@@ -153,7 +153,10 @@ if [[ "$3" == *RALPH_PHASE* ]]; then
   # Each phase prints what the real phase would print, so the driver's counts
   # have something to read.
   case "$ph" in
-    build) echo "ralph-pi: Verify + scope gate green after iter ${DRIVER_ITERS:-1}" ;;
+    build) [[ -n "${DRIVER_MODEL:-}" ]] && echo "ralph-pi: backend=vllm model=$DRIVER_MODEL issue=#7"
+           # A run killed mid-build: the phase never ends on its own.
+           [[ -n "${DRIVER_HANG:-}" ]] && { echo "── build hanging" >&2; exec sleep 60; }
+           echo "ralph-pi: Verify + scope gate green after iter ${DRIVER_ITERS:-1}" ;;
     judge) [[ -n "${DRIVER_RED:-}" ]] && echo "ralph-pi: hidden checks red on abc1234"
            echo "ralph-pi: PR https://github.com/o/r/pull/9" ;;
   esac
@@ -224,6 +227,32 @@ driver split 4 refine:0 grill:0 build:1 rerefine:4 -- \
 # the stub prints in the judge phase.
 DRIVER_ITERS=3 DRIVER_RED=1 driver hidden-red-line 0 refine:0 grill:0 build:0 judge:0 -- \
   exit=0 hidden=red iterations=3
+
+# The build model is the one pi-once.sh resolved inside the build sandbox and
+# printed, not the driver's guess: `qwen` there could be any vLLM default, and
+# the per-model table exists to tell `qwen` from `qwen:high`.
+DRIVER_MODEL=vllm-hpzgx/qwen:high driver model-from-log 0 refine:0 grill:0 build:0 judge:0 -- \
+  exit=0 build_model=vllm-hpzgx/qwen:high
+# No build ran, so no model line: the driver's own guess stays.
+driver model-fallback 2 refine:2 -- exit=2 build_model=qwen
+
+# A run killed by TERM records 143, not the exit status of whatever command ran
+# last (it was 0 on #108). And it is recorded at once, not when the phase ends.
+name=killed; runs="$tmp/home-$name/.cache/ralph-sandbox"; mkdir -p "$runs"
+echo "refine:0 grill:0 build:0 judge:0" > "$tmp/$name.seq"
+DRIVER_HANG=1 RALPH_SANDBOX_DRIVER=1 STUB_LOG="$runs/$name.sbxlog" STUB_SEQ_FILE="$tmp/$name.seq" \
+  HOME="$tmp/home-$name" PATH="$tmp/bin:$PATH" \
+  "$root/agentic-workflow/ralph/sandbox.sh" o/r 7 > "$runs/o-r-7.log" 2>&1 &
+dpid=$!
+for _ in $(seq 1 100); do grep -q 'build hanging' "$runs/o-r-7.log" 2>/dev/null && break; sleep 0.1; done
+kill -TERM "$dpid"
+t0=$SECONDS; rc=0; wait "$dpid" || rc=$?
+pkill -f 'sleep 60' 2>/dev/null || true
+(( SECONDS - t0 < 10 )) || bad "killed: the driver took $((SECONDS - t0)) s to stop after TERM"
+[[ "$rc" == 143 ]] || bad "killed: driver exit $rc, want 143"
+rlog="$tmp/home-$name/.cache/ralph/runs.jsonl"
+[[ "$(wc -l < "$rlog" 2>/dev/null | tr -d ' ')" == 1 ]] || bad "killed: want exactly 1 record"
+[[ "$(jq -r .exit "$rlog" 2>/dev/null)" == 143 ]] || bad "killed: .exit is '$(jq -r .exit "$rlog" 2>/dev/null)', want 143"
 
 if (( fails )); then
   echo "test-run-record: FAILED"
