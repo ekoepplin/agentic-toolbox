@@ -98,6 +98,40 @@ got="$(PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$body" ralph o-r o-r 7 "$
   || bad "base: the phase body failed in base mode"
 [[ "$got" == "$second" ]] || bad "base: base scripts at ${got:0:7}, want origin/master ${second:0:7} (default ref: $ref)"
 
+# A bare branch as the ref (#202): sync() pins to the clone.s LOCAL branch,
+# which is as stale as the clone, or does not resolve at all. A kept clone with
+# a stale local master, RALPH_BASE_REF=master: after the fetch the pin must
+# follow origin/master.
+rm -rf "$clone"
+git clone -q "$origin" "$clone"
+git -C "$clone" checkout -q --detach "$first"
+git -C "$clone" branch -q -f master "$first"
+PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$sync_only
+printf %s \"\$(sync o-r master)\" >/dev/null" || bad "branch ref: sync() failed on a bare branch"
+[[ "$(git -C "$clone" rev-parse HEAD)" == "$second" ]] \
+  || bad "branch ref: kept clone at $(git -C "$clone" rev-parse --short HEAD), want origin/master ${second:0:7}"
+# The whole phase body in base mode with a bare branch as the ref must report
+# origin.s new commit, as the driver does with RALPH_BASE_REF=master.
+rm -rf "$clone"
+git clone -q "$origin" "$clone"
+git -C "$clone" checkout -q --detach "$first"
+git -C "$clone" branch -q -f master "$first"
+got="$(PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$body" ralph o-r o-r 7 master base master 2>/dev/null)" \
+  || bad "branch ref: the phase body failed in base mode"
+[[ "$got" == "$second" ]] \
+  || bad "branch ref: base scripts at ${got:0:7}, want origin/master ${second:0:7}"
+# A sha still pins to itself (#202 AC), and a branch that exists only locally
+# resolves to that local commit instead of failing the checkout.
+git -C "$clone" update-ref refs/heads/pinme "$first"
+PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$sync_only
+printf %s \"\$(sync o-r pinme)\" >/dev/null" || bad "local ref: sync() failed on a local-only branch"
+[[ "$(git -C "$clone" rev-parse HEAD)" == "$first" ]] \
+  || bad "local ref: clone at $(git -C "$clone" rev-parse --short HEAD), want the local branch $first"
+PATH="$tmp/bin:$PATH" HOME="$tmp/home" bash -c "$sync_only
+printf %s \"\$(sync o-r $first)\" >/dev/null" || bad "sha: sync() failed on a sha"
+[[ "$(git -C "$clone" rev-parse HEAD)" == "$first" ]] \
+  || bad "sha: clone at $(git -C "$clone" rev-parse --short HEAD), want $first"
+
 # --- guard half ------------------------------------------------------------------
 # An old pi-afk.sh has no phase support: RALPH_PHASE=judge must not reach the
 # full loop. Run the guard the way pi-afk.sh runs it, with everything after it

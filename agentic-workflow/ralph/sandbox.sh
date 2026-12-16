@@ -238,6 +238,12 @@ sync() {
     flock 9
     if [[ -d "$dir/.git" ]]; then
       git -C "$dir" fetch -q origin
+      # A bare branch name (#202) resolves to the stale LOCAL branch of a kept
+      # clone, or to nothing at all when the clone has no branch of that name.
+      # After the fetch the remote-tracking ref is the current one; a sha or a
+      # branch that exists only locally keeps the ref as asked.
+      git -C "$dir" rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null 2>&1 \
+        && refpin="refs/remotes/origin/$ref"
       # Whatever a previous phase left checked out, a kept clone is only a
       # store of commits: pin it to the ref this run asked for. Without this a
       # clone left on a detached HEAD never moves, and a fetch does not advance
@@ -249,6 +255,8 @@ sync() {
       # A fresh clone: --branch takes a branch, not a commit, so the ref is
       # checked out after the clone (RALPH_BASE_REF is usually a sha).
       git clone -q "https://github.com/$repo.git" "$dir"
+      git -C "$dir" rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null 2>&1 \
+        && refpin="refs/remotes/origin/$ref"
       git -C "$dir" checkout -q --detach "$refpin"
     fi
   ) 9>"$dir.lock" >&2
