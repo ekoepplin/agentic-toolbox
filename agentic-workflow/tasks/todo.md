@@ -1,5 +1,27 @@
 # Handoff: work spec #77 without the owner (state 2026-12-13)
 
+## Retro (2026-12-16, fourth batch: #186, #177) — the owner reads this and `gh issue list --label needs-triage`
+
+- Merged, both by hand rather than through the loop: **#186** (PR #193 — a split parent takes `needs-triage`
+  and loses `ready-for-agent`) and **#177** (PR #194 — the hidden-check section is found wherever it sits).
+- **#177 was the last of the queue that the loop itself could not fix**, and it was a one-line asymmetry: the
+  review gate has always taken the last `RALPH-REVIEW:` line wherever it appears, while the hidden-check gate
+  demanded the heading alone. Prose around the section is now tolerated, an indented heading too, and two
+  sections still fail because the loop cannot pick one.
+- **AC2 was checked against the real model, not stubs** — the ticket's own repro run three times, 3 of 3 valid
+  sections, plus a multi-hundred-char AC command coming back as one valid one-line command. That is the first
+  ticket in this queue whose acceptance criteria asked for a live model check, and it is worth keeping as the
+  pattern: a prompt bug is not proved by a stub.
+- **#186 chose `needs-triage` over a new label** on purpose: `docs/agents/triage-labels.md` is a closed
+  vocabulary of five roles, and "container" is not one of them. `needs-triage` is the one that means "not for
+  an agent yet". The relabelling is best-effort, the same rule as #95's recording.
+- **A lesson from the #177 test**: `ralph_strip_hidden` drops everything from the heading on, including prose
+  after the block. I first asserted the opposite and burned three test cycles. It is correct as written — a
+  ticket body has nothing after its Hidden checks section — so the test moved the marker before the section.
+- Open backlog: **#108** (stuck in the infinite loop, `needs-triage`, evidence on the ticket) and #77 (the
+  parent spec, not runnable). Everything else this queue held is closed.
+
+
 ## Retro (2026-12-16, third batch: #185, #189, #108) — the owner reads this and `gh issue list --label needs-triage`
 
 - Merged: **#185** (PR #191 — grill wired into `sandbox.sh`; #168 and #184's children both landed, so the
